@@ -17,9 +17,9 @@
             </nav>
         </div>
         <div class="d-flex gap-2">
-            <span class="badge bg-label-warning px-3 py-2 rounded-pill d-flex align-items-center">
-                <i class="bx bx-time-five me-1"></i> Modul HRIS (Under Development)
-            </span>
+            @if(auth()->user()->hasPermission('employees.create'))
+                <a href="{{ route('erp.hr.employees.create') }}" class="btn btn-primary"><i class="bx bx-plus me-1"></i>Tambah Karyawan</a>
+            @endif
         </div>
     </div>
 
@@ -71,20 +71,11 @@
                         <div class="avatar me-2">
                             <span class="avatar-initial rounded bg-label-warning"><i class="bx bx-buildings"></i></span>
                         </div>
-                        <h4 class="ms-1 mb-0">5</h4>
+                        <h4 class="ms-1 mb-0">{{ $departmentCount }}</h4>
                     </div>
                     <p class="mb-0 text-muted small fw-semibold">Divisi / Departemen</p>
                 </div>
             </div>
-        </div>
-    </div>
-
-    {{-- Banner Notice --}}
-    <div class="alert alert-primary d-flex align-items-center border-0 shadow-sm mb-4" role="alert">
-        <span class="badge badge-center rounded-pill bg-primary p-3 me-3 text-white"><i class="bx bx-info-circle fs-5"></i></span>
-        <div class="d-flex flex-column">
-            <span class="fw-bold fs-6">Pemisahan Tabel Data Karyawan & Akun Login Berhasil Diaktifkan!</span>
-            <span class="small text-muted">Struktur database telah dipisahkan ke tabel <code>employees</code> (HRIS) dan terhubung dengan tabel <code>users</code> (Akun Login). Modul absensi, cuti, dan payroll akan aktif di fase rilis HRIS berikutnya.</span>
         </div>
     </div>
 
@@ -101,6 +92,7 @@
                         <th style="width:60px" class="text-center">No</th>
                         <th>NIK</th>
                         <th>Nama Karyawan</th>
+                        <th>Perusahaan</th>
                         <th>Departemen & Jabatan</th>
                         <th>Kontak</th>
                         <th class="text-center">Akun Login</th>
@@ -127,6 +119,7 @@
                                     </div>
                                 </div>
                             </td>
+                            <td><small class="fw-semibold">{{ $emp->project?->letterheadName() ?? '-' }}</small></td>
                             <td>
                                 <div class="fw-semibold text-dark">{{ $emp->position ?? 'Staff' }}</div>
                                 <span class="badge bg-label-info font-monospace" style="font-size: 0.72rem;">{{ $emp->department ?? '-' }}</span>
@@ -155,7 +148,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">Belum ada data karyawan</td>
+                            <td colspan="8" class="text-center text-muted py-4">Belum ada data karyawan</td>
                         </tr>
                     @endforelse
                 </tbody>

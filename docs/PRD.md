@@ -554,7 +554,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 ### 9.1 User
 - **Field:** nama, username (unik), email (unik), telepon (unik), jabatan, departemen (harus departemen aktif), tanda tangan (gambar maks 2 MB), password (min 6), role (minimal 1), status aktif/nonaktif, **Akses Project** (centang project yang boleh dibuka).
 - **Akses Project:** superadmin bisa memberi akses ke semua project; admin lain hanya ke project yang dia sendiri punya, dan akses user ke project lain tidak diubah. Saat membuat user tanpa centang, user otomatis dapat akses ke project yang sedang aktif.
-- **Efek simpan:** data karyawan dibuat/diperbarui (NIK `EMP-0001` dst., departemen = pilihan atau tebakan dari role).
+- **Efek simpan:** bila user belum punya data karyawan, dibuatkan (NIK nomor berikutnya di seri `EMP-0001`, departemen = pilihan atau tebakan dari role, PT = perusahaan yang dia punya aksesnya bila hanya satu). Bila sudah ada, data karyawan **tidak ditimpa** (data milik HRD); hanya field yang masih kosong (nama, email, telepon, jabatan, departemen) yang diisi dari akun, dan tanda tangan selalu ikut akun.
 - **Aturan:** hanya superadmin yang boleh memberi/mencabut role superadmin dan mengubah akun superadmin; user tidak bisa menghapus dirinya sendiri.
 - **Fitur:** export Excel, export CSV seeder, hapus massal.
 - Daftar user menandai merah bila departemen kosong atau tidak ada di master.
@@ -574,19 +574,23 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - **Tebakan departemen dari role:** admin_project → PROJ, procurement → PROC, general_affair → GA, logistik → LOG, finance → FIN, hrd → HRD, ceo/superadmin/admin → EXEC.
 
 ### 9.4 Data karyawan
-- **Daftar karyawan:** NIK, nama (klik ke detail), departemen & jabatan, kontak, akun login, status.
-- Karyawan dibuat lewat menu User (belum ada form tambah/ubah karyawan langsung).
+- **Daftar karyawan:** NIK, nama (klik ke detail), perusahaan (PT), departemen & jabatan, kontak, akun login, status. Kartu jumlah departemen menghitung departemen aktif.
+- **Tambah / Edit karyawan (HRD):** tombol **Tambah Karyawan** di daftar (permission `employees.create`) dan **Edit Data** di halaman detail (`employees.update`). Karyawan tidak wajib punya akun login.
+  - Data kepegawaian: NIK (kosong = nomor otomatis berikutnya di seri `EMP-0001`, harus unik), nama (wajib), **Perusahaan / PT** (wajib, default perusahaan yang sedang dibuka), departemen (daftar master aktif), jabatan, status kepegawaian (Tetap / Kontrak / Probation / Magang / Freelance), tanggal bergabung, akhir kontrak (tidak boleh sebelum tanggal bergabung), email, no. HP, catatan.
+  - **Data pribadi & sensitif:** jenis kelamin, tempat & tanggal lahir, KTP, NPWP, BPJS TK, BPJS Kesehatan, bank, no. rekening, atas nama, gaji pokok, kontak darurat, alamat. Bagian ini hanya tampil dan hanya disimpan bila yang mengisi HRD (`hrd`, `head_hr`) atau superadmin (CEO hanya melihat di halaman detail). Admin bisa mengedit data kepegawaian tetapi tidak melihat dan tidak bisa mengubah data sensitif (isian dari admin diabaikan).
+  - Karyawan baru berstatus Aktif. Kolom master baru `employees.project_id`; karyawan lama yang akunnya hanya punya akses ke satu perusahaan otomatis diisi perusahaan itu.
 - **Halaman detail karyawan** berisi tab:
 
 | Tab | Isi | Terlihat oleh |
 |---|---|---|
-| Ringkasan | Info kontak, masa kerja, rekening; kartu statistik RF tahun ini, kasbon, ADVEXNPJ, sisa cuti (soon); 8 aktivitas terbaru | Semua yang boleh membuka halaman |
+| Ringkasan | Info perusahaan, kontak, masa kerja, rekening\*\*; blok **Data Pribadi & Sensitif**\*\* (KTP, NPWP, BPJS, gaji, lahir, alamat, kontak darurat); kartu statistik RF tahun ini, kasbon, ADVEXNPJ, sisa cuti (soon); 8 aktivitas terbaru | Semua yang boleh membuka halaman |
 | Request Form | RF yang **dibuat** karyawan ini | Lihat semua*, atau `request_forms.view` |
 | Kasbon Project | Satu baris per kasbon (jumlah deklarasi di bawah nominal), plus deklarasi tanpa kasbon | Lihat semua*, atau `advance_requests.view` / `expense_declarations.view` |
 | ADVEXNPJ Non Project | Daftar ADVEXNPJ karyawan | Lihat semua*, atau `employees.view` |
 | Cuti | Segera hadir | Semua |
 
 \* **Lihat semua** = karyawan itu sendiri, HRD, CEO, admin, superadmin.
+\*\* Rekening dan data sensitif hanya untuk HRD (`hrd`, `head_hr`), CEO, superadmin, dan karyawan itu sendiri (hanya lihat). Admin tidak melihatnya.
 
 - **Siapa yang boleh membuka halaman:** "lihat semua" atau permission `employees.view`.
 - Tab terakhir yang dibuka diingat lewat URL (`#kasbon` dst.).
@@ -699,6 +703,7 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Buat PO | `purchase_orders.create` |
 | Verifikasi PO / GR tanpa Approval Config | `purchase_orders.verify` / `goods_receipts.verify` |
 | Melihat semua tab karyawan | karyawan itu sendiri, hrd, ceo, admin, superadmin |
+| Melihat gaji, KTP, NPWP, BPJS, rekening dan data pribadi karyawan | hrd, head_hr, ceo, superadmin, dan karyawan itu sendiri (lihat saja); mengisi/mengubahnya: hrd, head_hr, superadmin (yang punya `employees.create/update`) |
 
 ### 12.3 Hak akses default per role
 Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchSeeder` dan `RoleSeeder`). Aturannya: pekerjaan divisi sendiri penuh; modul divisi lain yang perlu dipantau hanya `.view` **tanpa menu**; sisanya tidak ada. Staff = head tanpa approve/reject/delete/verify/delete_pr. Semua role juga mendapat `request_forms.view/create/submit` dan menu Request Form. Menjalankan seeder ini mengembalikan role di bawah ke standar (perubahan lewat menu Roles pada role ini tertimpa); superadmin dan admin tidak disentuh.
@@ -736,7 +741,7 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 | Expense Declaration | `EXP{yymm}-NNNNNNN` | Bulanan |
 | ADVEXNPJ | `ADVEXNPJ-NNNNN` | Tidak reset |
 | Produk / Supplier / Gudang | `EPRD-NNN` / `SUP-NNN` / `WHNNN` | — |
-| Karyawan | `EMP-NNNN` (id user) | — |
+| Karyawan | `EMP-NNNN` (nomor berikutnya di seri; NIK boleh diisi manual oleh HRD) | — |
 
 Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
@@ -782,7 +787,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
-| 2026-11-26 | 1.9 | Modul baru **Kendaraan** (GA): kendaraan Own / Rent dengan field wajib mengikuti Salesforce, status sewa (Expired / Not Yet) dan peringatan STNK/pajak. Item RF bisa memilih plat, jenis biaya (Sewa / Servis / Lainnya) dan periode sewa; biaya kendaraan diambil dari PO yang approved, dan PO sewa yang approved memajukan akhir sewa. Harga sewa kontrak per Bulan atau per Tahun. Approval memakai jalur RF/PO yang ada. Permission `vehicles.*` (GA penuh, CEO lihat). Menu "Rental Mobil GA (Soon)" diganti halaman Kendaraan. **Satu tenant = satu PT:** tenant disebut "Perusahaan" di layar dan menyimpan identitas PT (nama legal, logo, alamat, telepon, fax, email, website, NPWP) yang menjadi kop cetakan PO/GR dan default Invoice To di PO (sebelumnya Mandau tertulis langsung di cetakan). Pilihan Perusahaan di Invoice dihapus (PT penagih = tenant; data lama tidak dihapus, hanya tidak ditampilkan). Badge perusahaan aktif di navbar untuk pindah perusahaan tanpa logout, dan item "Ganti Perusahaan" di menu user. Menu Perusahaan (Tenant) tidak lagi tampil untuk admin (halamannya memang hanya untuk superadmin). Seeder kendaraan contoh `ErpVehicleSeeder`. |
+| 2026-11-26 | 1.9 | Modul baru **Kendaraan** (GA): kendaraan Own / Rent dengan field wajib mengikuti Salesforce, status sewa (Expired / Not Yet) dan peringatan STNK/pajak. Item RF bisa memilih plat, jenis biaya (Sewa / Servis / Lainnya) dan periode sewa; biaya kendaraan diambil dari PO yang approved, dan PO sewa yang approved memajukan akhir sewa. Harga sewa kontrak per Bulan atau per Tahun. Approval memakai jalur RF/PO yang ada. Permission `vehicles.*` (GA penuh, CEO lihat). Menu "Rental Mobil GA (Soon)" diganti halaman Kendaraan. **Satu tenant = satu PT:** tenant disebut "Perusahaan" di layar dan menyimpan identitas PT (nama legal, logo, alamat, telepon, fax, email, website, NPWP) yang menjadi kop cetakan PO/GR dan default Invoice To di PO (sebelumnya Mandau tertulis langsung di cetakan). Pilihan Perusahaan di Invoice dihapus (PT penagih = tenant; data lama tidak dihapus, hanya tidak ditampilkan). Badge perusahaan aktif di navbar untuk pindah perusahaan tanpa logout, dan item "Ganti Perusahaan" di menu user. Menu Perusahaan (Tenant) tidak lagi tampil untuk admin (halamannya memang hanya untuk superadmin). Seeder kendaraan contoh `ErpVehicleSeeder`. **Data karyawan milik HRD:** form Tambah/Edit Karyawan dengan field Perusahaan (PT); gaji, KTP, NPWP, BPJS, rekening dan data pribadi hanya untuk HRD, CEO, superadmin dan karyawan itu sendiri (admin tidak); menyimpan user tidak lagi menimpa data karyawan, dan NIK otomatis memakai nomor berikutnya di seri (bukan id user). |
 | 2026-11-20 | 1.8 | Centang "Update WID" di form rincian invoice dihapus karena artinya tidak diketahui dan tidak berpengaruh apa pun ke WID (sebelumnya hanya disimpan sebagai tanda). Kolom lamanya di database dibiarkan, tidak dipakai lagi. |
 | 2026-11-19 | 1.7 | Pajak di invoice customer: PPN % dan PPh % per invoice (default diatur admin di halaman Tarif Pajak Default, awal 11% dan 2%), keduanya dihitung dari Nilai Invoice. Nilai Invoice tetap sebelum pajak; yang harus dibayar customer = Nilai Invoice + PPN − PPh, dan PPh langsung dianggap terbayar. Detail invoice menampilkan Nilai Invoice, Nilai Invoice + PPN, Harus Dibayar Customer (Nilai Invoice + PPN − PPh), Sudah Dibayar, Belum Dibayar. Tabel master baru `app_settings`. |
 | 2026-11-19 | 1.6 | Hak akses per divisi disamakan (`RolePermissionSeeder`): pekerjaan sendiri penuh, modul divisi lain hanya lihat tanpa menu, staff tanpa approve/reject/hapus/verify. Aksi tulis dicek dari permission saja, bukan nama role (sebelumnya mis. Finance bisa ubah/hapus Payment Terms walau hanya punya izin lihat). Tombol aksi disembunyikan bila tidak punya izin. Sidebar per divisi: Kasbon dan Expense pindah ke Pengajuan Umum, Budget Plans ikut Finance untuk orang Finance, GR ikut Logistik untuk orang Logistik. Approve/reject kasbon dan expense cukup ditunjuk di Approval Config (sebelumnya macet karena tidak ada role selain superadmin yang punya `advance_requests.approve`); approver dan pemohon bisa membuka detailnya. Tim project dan Finance kini mendapat akses kasbon/expense. |
@@ -806,6 +811,12 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 Temuan dari pembacaan kode saat menyusun PRD ini. Belum semuanya diverifikasi dengan pengujian; perlu keputusan bisnis atau perbaikan.
 
 Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah dihapus dari daftar ini (lihat Changelog).
+
+**Pengajuan akun HRD → IT (direncanakan)**
+- Tahap 2: HRD mengajukan pembuatan akun login + email perusahaan untuk karyawan; IT (superadmin/admin) memproses atau menolak, akun otomatis tersambung ke karyawan.
+- Tahap 3: HRD mengajukan penonaktifan akun saat karyawan resign; saat diproses IT akun nonaktif dan status karyawan jadi resign. Karyawan tanpa akun bisa langsung ditandai resign oleh HRD.
+- Menu Users tetap ada untuk keadaan darurat, nantinya hanya superadmin dan wajib memilih karyawan yang sudah ada.
+- Absensi menyusul.
 
 **Kop surat / identitas PT**
 - Cetakan PO, bila supplier tidak punya rekening, masih menampilkan "VA BCA 00112112099300 PT Badan Mandiri Daya" untuk semua perusahaan. Perlu dicek ini rekening apa dan apakah Imprima punya sendiri.

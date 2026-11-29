@@ -17,12 +17,13 @@ class HrEmployeeController extends Controller
     {
         abort_unless(auth()->user()?->hasPermission('employees.view'), 403);
 
-        $employees = Employee::on('master')->with('user')->orderBy('id')->get();
+        $employees = Employee::on('master')->with('user', 'project')->orderBy('id')->get();
         $totalEmployees = $employees->count();
         $activeEmployees = $employees->where('status', 'active')->count();
         $linkedUsers = $employees->whereNotNull('user_id')->count();
+        $departmentCount = \App\Models\Department::where('status', 'active')->count();
 
-        return view('erp.hr.index', compact('employees', 'totalEmployees', 'activeEmployees', 'linkedUsers'));
+        return view('erp.hr.index', compact('employees', 'totalEmployees', 'activeEmployees', 'linkedUsers', 'departmentCount'));
     }
 
     /**
@@ -34,7 +35,7 @@ class HrEmployeeController extends Controller
         $viewer = auth()->user();
         abort_unless($employee->viewableBy($viewer), 403);
 
-        $employee->load('user');
+        $employee->load('user', 'project');
         $all = $employee->seesEverything($viewer);
         $userId = $employee->user_id;
         $tabs = [
@@ -68,6 +69,99 @@ class HrEmployeeController extends Controller
             ->take(8)->values();
 
         return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity'));
+    }
+
+    public function create()
+    {
+        abort_unless(auth()->user()->hasPermission('employees.create'), 403);
+
+        $employee = new Employee([
+            'project_id' => session('project_id'),
+            'employment_status' => 'permanent',
+            'status' => 'active',
+            'join_date' => now(),
+        ]);
+
+        return view('erp.hr.form', $this->formData($employee));
+    }
+
+    public function store(Request $request)
+    {
+        abort_unless(auth()->user()->hasPermission('employees.create'), 403);
+
+        $data = $this->validated($request);
+        $data['nik'] = ($data['nik'] ?? null) ?: Employee::nextNik();
+        $data['status'] = 'active';
+        $employee = Employee::on('master')->create($data);
+
+        return redirect()->route('erp.hr.employees.show', $employee)->with('success', 'Karyawan '.$employee->name.' berhasil ditambahkan.');
+    }
+
+    public function edit(Employee $employee)
+    {
+        abort_unless(auth()->user()->hasPermission('employees.update'), 403);
+
+        return view('erp.hr.form', $this->formData($employee));
+    }
+
+    public function update(Request $request, Employee $employee)
+    {
+        abort_unless(auth()->user()->hasPermission('employees.update'), 403);
+
+        $data = $this->validated($request, $employee);
+        $data['nik'] = ($data['nik'] ?? null) ?: ($employee->nik ?: Employee::nextNik());
+        $employee->update($data);
+
+        return redirect()->route('erp.hr.employees.show', $employee)->with('success', 'Data karyawan berhasil diperbarui.');
+    }
+
+    /** Sensitive fields are only taken from HRD / CEO / superadmin; anyone else leaves them as they are. */
+    private function validated(Request $request, ?Employee $employee = null): array
+    {
+        $rules = [
+            'nik' => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('master.employees', 'nik')->ignore($employee?->id)],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:25'],
+            'project_id' => ['required', 'integer', 'exists:master.projects,id'],
+            'department' => ['nullable', 'string', 'max:100'],
+            'position' => ['nullable', 'string', 'max:100'],
+            'employment_status' => ['required', 'in:permanent,contract,internship,freelance,probation'],
+            'join_date' => ['nullable', 'date'],
+            'end_contract_date' => ['nullable', 'date', 'after_or_equal:join_date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ];
+
+        if (Employee::viewerSeesSensitive($request->user())) {
+            $rules += [
+                'gender' => ['nullable', 'in:male,female'],
+                'place_of_birth' => ['nullable', 'string', 'max:100'],
+                'date_of_birth' => ['nullable', 'date', 'before:today'],
+                'id_card_number' => ['nullable', 'string', 'max:30'],
+                'tax_id' => ['nullable', 'string', 'max:30'],
+                'bpjs_tk' => ['nullable', 'string', 'max:30'],
+                'bpjs_kes' => ['nullable', 'string', 'max:30'],
+                'bank_name' => ['nullable', 'string', 'max:50'],
+                'bank_account_number' => ['nullable', 'string', 'max:50'],
+                'bank_account_holder' => ['nullable', 'string', 'max:100'],
+                'address' => ['nullable', 'string', 'max:2000'],
+                'emergency_contact_name' => ['nullable', 'string', 'max:100'],
+                'emergency_contact_phone' => ['nullable', 'string', 'max:25'],
+                'basic_salary' => ['nullable', 'numeric', 'min:0'],
+            ];
+        }
+
+        return $request->validate($rules);
+    }
+
+    private function formData(Employee $employee): array
+    {
+        return [
+            'employee' => $employee,
+            'companies' => \App\Models\Project::on('master')->where('is_active', true)->orderBy('name')->get(),
+            'departments' => \App\Models\Department::where('status', 'active')->orderBy('name')->pluck('name'),
+            'showSensitive' => Employee::viewerSeesSensitive(auth()->user()),
+        ];
     }
 
     public function attendances()

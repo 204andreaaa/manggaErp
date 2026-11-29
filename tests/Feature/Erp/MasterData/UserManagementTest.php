@@ -70,7 +70,7 @@ class UserManagementTest extends ErpTestCase
 
         $employee = Employee::where('user_id', $user->id)->firstOrFail();
         $this->assertSame('Procurement & Purchasing', $employee->department);
-        $this->assertSame(sprintf('EMP-%04d', $user->id), $employee->nik);
+        $this->assertMatchesRegularExpression('/^EMP-\d{4}$/', $employee->nik);
     }
 
     public function test_create_rejects_duplicates_bad_password_and_unknown_role(): void

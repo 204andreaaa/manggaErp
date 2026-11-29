@@ -280,10 +280,26 @@ class UserController extends Controller
         // Left empty: guessed from the roles; null when no role points to a department
         $dept = $customDept ?: Department::guessFromRoles($user)?->name;
 
-        Employee::on('master')->updateOrCreate(
-            ['user_id' => $user->id],
+        // HRD owns the employee data: an existing employee only gets its empty fields
+        // filled from the account, plus the signature that is kept on the account.
+        $employee = Employee::on('master')->where('user_id', $user->id)->first();
+        if ($employee) {
+            foreach (['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'position' => $user->position, 'department' => $dept] as $field => $value) {
+                if (blank($employee->{$field}) && filled($value)) {
+                    $employee->{$field} = $value;
+                }
+            }
+            $employee->signature_path = $user->signature_path;
+            $employee->save();
+
+            return;
+        }
+
+        Employee::on('master')->create(
             [
-                'nik'               => sprintf('EMP-%04d', $user->id),
+                'user_id'           => $user->id,
+                'project_id'        => $user->projects()->count() === 1 ? $user->projects()->value('projects.id') : null,
+                'nik'               => Employee::nextNik(),
                 'name'              => $user->name,
                 'email'             => $user->email,
                 'phone'             => $user->phone,

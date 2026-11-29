@@ -9,6 +9,20 @@
   $e = $employee;
   $money = fn ($v) => $v === null ? '-' : 'IDR '.number_format((float) $v, 0, ',', '.');
   $canEdit = auth()->user()->hasPermission('employees.update');
+  $sensitive = $e->sensitiveVisibleTo(auth()->user());
+  $genders = ['male' => 'Laki-laki', 'female' => 'Perempuan'];
+  $born = collect([$e->place_of_birth, $e->date_of_birth?->format('d M Y')])->filter()->implode(', ');
+  $private = [
+    ['Jenis Kelamin', $genders[$e->gender] ?? '-'],
+    ['Tempat, Tanggal Lahir', $born ?: '-'],
+    ['No. KTP', $e->id_card_number ?: '-'],
+    ['NPWP', $e->tax_id ?: '-'],
+    ['BPJS Ketenagakerjaan', $e->bpjs_tk ?: '-'],
+    ['BPJS Kesehatan', $e->bpjs_kes ?: '-'],
+    ['Gaji Pokok', $money($e->basic_salary)],
+    ['Alamat Domisili', $e->address ?: '-'],
+    ['Kontak Darurat', collect([$e->emergency_contact_name, $e->emergency_contact_phone])->filter()->implode(' · ') ?: '-'],
+  ];
   $badge = fn ($s) => match ($s) {
       'Approved', 'Completed', 'Paid', 'Closed' => 'success',
       'Rejected', 'Cancelled' => 'danger',
@@ -18,14 +32,16 @@
   $years = $e->join_date ? number_format($e->join_date->floatDiffInYears(now()), 1, ',', '.').' tahun' : '-';
   $bank = collect([$e->bank_name, $e->bank_account_number])->filter()->implode(' · ');
   $info = [
+    ['bx-buildings', 'info', 'Perusahaan', $e->project?->letterheadName() ?? '-'],
     ['bx-envelope', 'primary', 'Email', $e->email ?: '-'],
     ['bx-phone', 'success', 'Telepon', $e->phone ?: '-'],
     ['bx-calendar-check', 'info', 'Tanggal Bergabung', $e->join_date?->format('d M Y') ?? '-'],
     ['bx-time-five', 'warning', 'Masa Kerja', $years],
     ['bx-calendar-x', 'danger', 'Akhir Kontrak / Probation', $e->end_contract_date?->format('d M Y') ?? '-'],
-    ['bx-credit-card', 'secondary', 'Rekening Bank', $bank ? $bank.($e->bank_account_holder ? ' a.n '.$e->bank_account_holder : '') : '-'],
+    $sensitive ? ['bx-credit-card', 'secondary', 'Rekening Bank', $bank ? $bank.($e->bank_account_holder ? ' a.n '.$e->bank_account_holder : '') : '-'] : null,
     ['bx-key', 'primary', 'Akun Login', $e->user?->username ?? 'Belum terhubung'],
   ];
+  $info = array_filter($info);
   $declarationCount = $kasbons->sum(fn ($k) => $k->expenseDeclarations->count()) + $standaloneDeclarations->count();
   // [tab key, label, icon, colour, count]; only tabs the viewer may see
   $tabList = collect([
@@ -65,9 +81,14 @@
         <li class="breadcrumb-item active fw-semibold">{{ $e->name }}</li>
       </ol>
     </nav>
-    @if(auth()->user()->hasPermission('employees.view'))
-      <a href="{{ route('erp.hr.employees.index') }}" class="btn btn-sm btn-label-secondary"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
-    @endif
+    <div class="d-flex gap-2">
+      @if($canEdit)
+        <a href="{{ route('erp.hr.employees.edit', $e) }}" class="btn btn-sm btn-primary"><i class="bx bx-edit me-1"></i>Edit Data</a>
+      @endif
+      @if(auth()->user()->hasPermission('employees.view'))
+        <a href="{{ route('erp.hr.employees.index') }}" class="btn btn-sm btn-label-secondary"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
+      @endif
+    </div>
   </div>
 
   {{-- Profile header + tabs --}}
@@ -85,6 +106,7 @@
           <span><i class="bx bx-id-card"></i>{{ $e->nik ?? '-' }}</span>
           <span><i class="bx bx-briefcase"></i>{{ $e->position ?: 'Staff' }}</span>
           <span><i class="bx bx-buildings"></i>{{ $e->department ?: 'Departemen belum diisi' }}</span>
+          @if($e->project)<span><i class="bx bx-building-house"></i>{{ $e->project->letterheadName() }}</span>@endif
         </div>
       </div>
     </div>
@@ -122,6 +144,14 @@
                   </li>
                 @endforeach
               </ul>
+              @if($sensitive)
+                <h6 class="hr-section-title mt-4"><span class="avatar avatar-sm"><span class="avatar-initial rounded bg-label-danger"><i class="bx bx-lock-alt"></i></span></span>Data Pribadi & Sensitif</h6>
+                <ul class="hr-info-list" id="employee-private-data">
+                  @foreach($private as [$label, $value])
+                    <li><div class="min-w-0"><div class="hr-info-label">{{ $label }}</div><div class="hr-info-value">{{ $value }}</div></div></li>
+                  @endforeach
+                </ul>
+              @endif
             </div>
           </div>
         </div>
