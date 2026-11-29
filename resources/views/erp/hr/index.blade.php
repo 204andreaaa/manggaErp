@@ -79,6 +79,48 @@
         </div>
     </div>
 
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible border-0 shadow-sm" role="alert">
+            <i class="bx bx-check-circle me-1"></i>{{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    {{-- Filters --}}
+    <form method="GET" action="{{ route('erp.hr.employees.index') }}" class="card shadow-sm border-0 mb-3" id="employee-filters">
+        <div class="card-body py-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small mb-1">Cari</label>
+                    <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Nama, NIK, jabatan atau departemen">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Perusahaan</label>
+                    <select name="project_id" class="form-select">
+                        <option value="">Semua perusahaan</option>
+                        @foreach($companies as $c)
+                            <option value="{{ $c->id }}" @selected((string) $filters['project_id'] === (string) $c->id)>{{ $c->letterheadName() }}</option>
+                        @endforeach
+                        <option value="none" @selected($filters['project_id'] === 'none')>Belum diisi</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-1">Status</label>
+                    <select name="status" class="form-select">
+                        @foreach(\App\Models\Employee::STATUS_LABELS as $key => $label)
+                            <option value="{{ $key }}" @selected($filters['status'] === $key)>{{ $label }}</option>
+                        @endforeach
+                        <option value="all" @selected($filters['status'] === 'all')>Semua status</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1"><i class="bx bx-search me-1"></i>Cari</button>
+                    <a href="{{ route('erp.hr.employees.index') }}" class="btn btn-label-secondary" title="Reset"><i class="bx bx-reset"></i></a>
+                </div>
+            </div>
+        </div>
+    </form>
+
     {{-- Employees Table --}}
     <div class="card shadow-sm border-0">
         <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
@@ -109,9 +151,13 @@
                             <td>
                                 <div class="d-flex align-items-center">
                                     <div class="avatar avatar-sm me-2">
-                                        <span class="avatar-initial rounded-circle bg-label-primary fw-bold">
-                                            {{ strtoupper(substr($emp->name, 0, 1)) }}
-                                        </span>
+                                        @if($emp->photoUrl())
+                                            <img src="{{ $emp->photoUrl() }}" alt="" class="rounded-circle" style="object-fit:cover">
+                                        @else
+                                            <span class="avatar-initial rounded-circle bg-label-primary fw-bold">
+                                                {{ strtoupper(substr($emp->name, 0, 1)) }}
+                                            </span>
+                                        @endif
                                     </div>
                                     <div>
                                         <a class="fw-bold" href="{{ route('erp.hr.employees.show', $emp) }}">{{ $emp->name }}</a>

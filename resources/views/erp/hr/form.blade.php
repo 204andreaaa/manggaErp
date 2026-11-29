@@ -29,7 +29,7 @@
     </div>
   @endif
 
-  <form method="POST" action="{{ $editing ? route('erp.hr.employees.update', $e) : route('erp.hr.employees.store') }}">
+  <form method="POST" action="{{ $editing ? route('erp.hr.employees.update', $e) : route('erp.hr.employees.store') }}" enctype="multipart/form-data">
     @csrf
     @if($editing) @method('PUT') @endif
 
@@ -92,7 +92,25 @@
             <label class="form-label">No. HP</label>
             <input type="text" name="phone" class="form-control" value="{{ $v('phone') }}" maxlength="25">
           </div>
-          <div class="col-12">
+          <div class="col-md-6">
+            <label class="form-label">Foto</label>
+            <div class="d-flex align-items-center gap-3">
+              @if($e->photoUrl())
+                <img src="{{ $e->photoUrl() }}" alt="Foto" class="rounded" style="width:56px;height:56px;object-fit:cover">
+              @endif
+              <div class="flex-grow-1">
+                <input type="file" name="photo" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+                <div class="form-text">JPG/PNG/WEBP, maks 2 MB.</div>
+                @if($e->photoUrl())
+                  <div class="form-check mt-1">
+                    <input class="form-check-input" type="checkbox" name="remove_photo" value="1" id="remove_photo">
+                    <label class="form-check-label small" for="remove_photo">Hapus foto</label>
+                  </div>
+                @endif
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
             <label class="form-label">Catatan</label>
             <textarea name="notes" class="form-control" rows="2" maxlength="2000">{{ $v('notes') }}</textarea>
           </div>

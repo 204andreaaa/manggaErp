@@ -119,7 +119,11 @@
   <div class="card hr-hero shadow-sm mb-4">
     <div class="hr-hero-banner"></div>
     <div class="hr-hero-body d-flex flex-wrap align-items-start gap-3">
-      <div class="hr-avatar">{{ strtoupper(mb_substr($e->name, 0, 1)) }}</div>
+      @if($e->photoUrl())
+        <img src="{{ $e->photoUrl() }}" alt="{{ $e->name }}" class="hr-avatar" style="object-fit:cover;padding:0">
+      @else
+        <div class="hr-avatar">{{ strtoupper(mb_substr($e->name, 0, 1)) }}</div>
+      @endif
       <div class="flex-grow-1">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <h4 class="fw-bold mb-0">{{ $e->name }}</h4>
@@ -175,6 +179,50 @@
                     <li><div class="min-w-0"><div class="hr-info-label">{{ $label }}</div><div class="hr-info-value">{{ $value }}</div></div></li>
                   @endforeach
                 </ul>
+              @endif
+              @if($sensitive)
+                @php $canManageDocs = \App\Http\Controllers\Erp\EmployeeDocumentController::canManage(auth()->user()); @endphp
+                <h6 class="hr-section-title mt-4" id="documents"><span class="avatar avatar-sm"><span class="avatar-initial rounded bg-label-warning"><i class="bx bx-folder"></i></span></span>Dokumen Karyawan</h6>
+                <ul class="hr-info-list" id="employee-documents">
+                  @forelse($e->documents as $doc)
+                    <li class="d-flex align-items-center gap-2">
+                      <div class="min-w-0 flex-grow-1">
+                        <div class="hr-info-label">{{ $doc->typeLabel() }} · {{ $doc->created_at->format('d M Y') }}</div>
+                        <div class="hr-info-value text-truncate"><a href="{{ route('erp.hr.employees.documents.show', [$e, $doc]) }}" target="_blank">{{ $doc->original_name }}</a></div>
+                        @if($doc->notes)<div class="small text-muted">{{ $doc->notes }}</div>@endif
+                      </div>
+                      @if($canManageDocs)
+                        <form method="POST" action="{{ route('erp.hr.employees.documents.destroy', [$e, $doc]) }}" onsubmit="return confirm('Hapus dokumen ini?')">
+                          @csrf @method('DELETE')
+                          <button type="submit" class="btn btn-sm btn-icon btn-label-danger" title="Hapus"><i class="bx bx-trash"></i></button>
+                        </form>
+                      @endif
+                    </li>
+                  @empty
+                    <li class="text-muted small">Belum ada dokumen.</li>
+                  @endforelse
+                </ul>
+                @if($canManageDocs)
+                  <form method="POST" action="{{ route('erp.hr.employees.documents.store', $e) }}" enctype="multipart/form-data" class="border rounded p-2 mt-2">
+                    @csrf
+                    <div class="row g-2">
+                      <div class="col-5">
+                        <select name="type" class="form-select form-select-sm" required>
+                          @foreach(\App\Models\EmployeeDocument::TYPES as $key => $label)
+                            <option value="{{ $key }}">{{ $label }}</option>
+                          @endforeach
+                        </select>
+                      </div>
+                      <div class="col-7"><input type="text" name="notes" class="form-control form-control-sm" placeholder="Keterangan (opsional)" maxlength="255"></div>
+                      <div class="col-12"><input type="file" name="file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png,.webp" required></div>
+                      <div class="col-12 d-flex justify-content-between align-items-center">
+                        <small class="text-muted">PDF atau gambar, maks 5 MB</small>
+                        <button type="submit" class="btn btn-sm btn-primary"><i class="bx bx-upload me-1"></i>Unggah</button>
+                      </div>
+                    </div>
+                  </form>
+                  @error('file')<div class="small text-danger mt-1">{{ $message }}</div>@enderror
+                @endif
               @endif
               @if($accountRequests->isNotEmpty())
                 <h6 class="hr-section-title mt-4"><span class="avatar avatar-sm"><span class="avatar-initial rounded bg-label-success"><i class="bx bx-key"></i></span></span>Pengajuan Akun ke IT</h6>

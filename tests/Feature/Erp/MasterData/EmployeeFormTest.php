@@ -89,6 +89,95 @@ class EmployeeFormTest extends ErpTestCase
         $this->assertNotNull(Employee::find($withAdvance->id));
     }
 
+    public function test_the_list_searches_and_filters_by_company_and_status(): void
+    {
+        $other = \App\Models\Project::create(['name' => 'Imprima', 'legal_name' => 'PT Intertel Media Prima', 'db_name' => 'mangga_test_unused_'.uniqid(), 'is_active' => true]);
+        Employee::create($this->payload(['nik' => 'EMP-0701', 'name' => 'Andi Mandau']));
+        Employee::create($this->payload(['nik' => 'EMP-0702', 'name' => 'Sari Imprima', 'project_id' => $other->id, 'position' => 'Teknisi']));
+        Employee::create($this->payload(['nik' => 'EMP-0703', 'name' => 'Dodi Keluar', 'status' => 'resigned']));
+
+        $this->actingInProject($this->makeUser('hrd'));
+        $list = fn (array $query) => $this->get(route('erp.hr.employees.index', $query))->assertOk();
+
+        // active only by default
+        $list([])->assertSee('Andi Mandau')->assertSee('Sari Imprima')->assertDontSee('Dodi Keluar');
+        $list(['status' => 'resigned'])->assertSee('Dodi Keluar')->assertDontSee('Andi Mandau');
+        $list(['status' => 'all'])->assertSee('Dodi Keluar')->assertSee('Andi Mandau');
+        $list(['project_id' => $other->id])->assertSee('Sari Imprima')->assertDontSee('Andi Mandau');
+        $list(['q' => 'teknisi'])->assertSee('Sari Imprima')->assertDontSee('Andi Mandau');
+        $list(['q' => 'EMP-0701'])->assertSee('Andi Mandau')->assertDontSee('Sari Imprima');
+    }
+
+    public function test_a_ktp_already_on_file_is_refused_and_names_its_holder(): void
+    {
+        Employee::create($this->payload(['nik' => 'EMP-0801', 'name' => 'Budi Lama', 'status' => 'resigned', 'id_card_number' => '3174 0000 1111 2222']));
+        $this->actingInProject($this->makeUser('hrd'));
+
+        $this->post(route('erp.hr.employees.store'), $this->payload(['name' => 'Budi Baru', 'id_card_number' => '3174.0000.1111.2222']))
+            ->assertSessionHasErrors(['id_card_number' => 'No. KTP ini sudah dipakai Budi Lama (EMP-0801, Resign). Bila orangnya kembali bekerja, aktifkan kembali data lamanya.']);
+        $this->assertSame(0, Employee::where('name', 'Budi Baru')->count());
+
+        // saving the holder itself with its own KTP is fine
+        $holder = Employee::where('name', 'Budi Lama')->first();
+        $this->put(route('erp.hr.employees.update', $holder), $this->payload(['nik' => 'EMP-0801', 'name' => 'Budi Lama', 'id_card_number' => '3174000011112222']))
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_hrd_uploads_and_removes_a_photo(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $this->actingInProject($this->makeUser('hrd'));
+
+        $this->post(route('erp.hr.employees.store'), $this->payload([
+            'photo' => \Illuminate\Http\UploadedFile::fake()->image('budi.jpg', 120, 120),
+        ]))->assertSessionHasNoErrors();
+        $employee = Employee::where('name', 'Budi Santoso')->firstOrFail();
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($employee->photo_path);
+        $this->get(route('erp.hr.employees.show', $employee))->assertOk()->assertSee($employee->photoUrl(), false);
+
+        $path = $employee->photo_path;
+        $this->put(route('erp.hr.employees.update', $employee), $this->payload(['nik' => $employee->nik, 'remove_photo' => 1]))->assertSessionHasNoErrors();
+        $this->assertNull($employee->fresh()->photo_path);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_documents_are_private_and_only_hrd_manages_them(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $owner = $this->makeUser('staff');
+        $employee = Employee::create($this->payload(['nik' => 'EMP-0901', 'user_id' => $owner->id]));
+        $hrd = $this->makeUser('hrd');
+
+        $this->actingInProject($hrd)->post(route('erp.hr.employees.documents.store', $employee), [
+            'type' => 'ktp', 'notes' => 'scan asli',
+            'file' => \Illuminate\Http\UploadedFile::fake()->create('ktp-budi.pdf', 300, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $doc = \App\Models\EmployeeDocument::firstOrFail();
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($doc->file_path);
+        $this->assertStringNotContainsString('public', $doc->file_path);
+
+        $this->get(route('erp.hr.employees.show', $employee))->assertOk()->assertSee('ktp-budi.pdf')->assertSee('Unggah');
+        $this->get(route('erp.hr.employees.documents.show', [$employee, $doc]))->assertOk();
+
+        // the employee opens their own documents but cannot upload; admin and CEO-less roles do not see them
+        $this->actingInProject($owner)->get(route('erp.hr.employees.documents.show', [$employee, $doc]))->assertOk();
+        $this->post(route('erp.hr.employees.documents.store', $employee), ['type' => 'cv',
+            'file' => \Illuminate\Http\UploadedFile::fake()->create('cv.pdf', 10, 'application/pdf')])->assertForbidden();
+        $this->actingInProject($this->makeUser('admin'));
+        $this->get(route('erp.hr.employees.documents.show', [$employee, $doc]))->assertForbidden();
+        $this->get(route('erp.hr.employees.show', $employee))->assertOk()->assertDontSee('ktp-budi.pdf');
+        $this->delete(route('erp.hr.employees.documents.destroy', [$employee, $doc]))->assertForbidden();
+
+        // wrong type or a big file is refused
+        $this->actingInProject($hrd)->post(route('erp.hr.employees.documents.store', $employee), [
+            'type' => 'ktp', 'file' => \Illuminate\Http\UploadedFile::fake()->create('big.pdf', 6000, 'application/pdf'),
+        ])->assertSessionHasErrors('file');
+
+        $this->delete(route('erp.hr.employees.documents.destroy', [$employee, $doc]))->assertRedirect();
+        $this->assertSame(0, \App\Models\EmployeeDocument::count());
+        \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($doc->file_path);
+    }
+
     public function test_the_next_nik_follows_the_series(): void
     {
         Employee::create(['name' => 'A', 'nik' => 'EMP-0041']);

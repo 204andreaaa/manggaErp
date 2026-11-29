@@ -18,13 +18,31 @@ class HrEmployeeController extends Controller
     {
         abort_unless(auth()->user()?->hasPermission('employees.view'), 403);
 
-        $employees = Employee::on('master')->with('user', 'project')->orderBy('id')->get();
-        $totalEmployees = $employees->count();
-        $activeEmployees = $employees->where('status', 'active')->count();
-        $linkedUsers = $employees->whereNotNull('user_id')->count();
+        $all = Employee::on('master')->get(['id', 'status', 'user_id']);
+        $totalEmployees = $all->count();
+        $activeEmployees = $all->where('status', 'active')->count();
+        $linkedUsers = $all->whereNotNull('user_id')->count();
         $departmentCount = \App\Models\Department::where('status', 'active')->count();
 
-        return view('erp.hr.index', compact('employees', 'totalEmployees', 'activeEmployees', 'linkedUsers', 'departmentCount'));
+        // filters: name / NIK / position search, company, status (active by default)
+        $filters = [
+            'q' => trim((string) $request->query('q', '')),
+            'project_id' => $request->query('project_id', ''),
+            'status' => $request->query('status', 'active'),
+        ];
+        $employees = Employee::on('master')->with('user', 'project')
+            ->when($filters['q'] !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('name', 'like', '%'.$filters['q'].'%')
+                ->orWhere('nik', 'like', '%'.$filters['q'].'%')
+                ->orWhere('position', 'like', '%'.$filters['q'].'%')
+                ->orWhere('department', 'like', '%'.$filters['q'].'%')))
+            ->when($filters['project_id'] === 'none', fn ($q) => $q->whereNull('project_id'))
+            ->when(ctype_digit((string) $filters['project_id']), fn ($q) => $q->where('project_id', (int) $filters['project_id']))
+            ->when(array_key_exists($filters['status'], Employee::STATUS_LABELS), fn ($q) => $q->where('status', $filters['status']))
+            ->orderBy('name')->get();
+        $companies = \App\Models\Project::on('master')->orderBy('name')->get();
+
+        return view('erp.hr.index', compact('employees', 'totalEmployees', 'activeEmployees', 'linkedUsers', 'departmentCount', 'filters', 'companies'));
     }
 
     /**
@@ -103,6 +121,7 @@ class HrEmployeeController extends Controller
         ]);
         $data['nik'] = ($data['nik'] ?? null) ?: Employee::nextNik();
         $data['status'] = 'active';
+        $data['photo_path'] = replace_uploaded_file(null, $request->file('photo'), 'employee-photos', 'public');
         $employee = Employee::on('master')->create($data);
 
         $message = 'Karyawan '.$employee->name.' berhasil ditambahkan.';
@@ -127,6 +146,12 @@ class HrEmployeeController extends Controller
 
         $data = $this->validated($request, $employee);
         $data['nik'] = ($data['nik'] ?? null) ?: ($employee->nik ?: Employee::nextNik());
+        if ($request->boolean('remove_photo') && ! $request->hasFile('photo')) {
+            delete_file_if_exists($employee->photo_path, 'public');
+            $data['photo_path'] = null;
+        } else {
+            $data['photo_path'] = replace_uploaded_file($employee->photo_path, $request->file('photo'), 'employee-photos', 'public');
+        }
         $employee->update($data);
 
         return redirect()->route('erp.hr.employees.show', $employee)->with('success', 'Data karyawan berhasil diperbarui.');
@@ -142,6 +167,10 @@ class HrEmployeeController extends Controller
         }
 
         $name = $employee->name;
+        delete_file_if_exists($employee->photo_path, 'public');
+        foreach ($employee->documents as $document) {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($document->file_path);
+        }
         $employee->delete();
 
         return redirect()->route('erp.hr.employees.index')->with('success', 'Data karyawan '.$name.' dihapus.');
@@ -161,6 +190,7 @@ class HrEmployeeController extends Controller
             'join_date' => ['nullable', 'date'],
             'end_contract_date' => ['nullable', 'date', 'after_or_equal:join_date'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
 
         if (Employee::viewerSeesSensitive($request->user())) {
@@ -182,7 +212,18 @@ class HrEmployeeController extends Controller
             ];
         }
 
-        return $request->validate($rules);
+        $data = $request->validate($rules, ['photo.max' => 'Ukuran foto maksimal 2 MB.']);
+        unset($data['photo']);
+
+        // one person, one employee record: a KTP already on file points HRD to that record
+        if (filled($data['id_card_number'] ?? null) && ($holder = Employee::holderOfIdCard($data['id_card_number'], $employee?->id))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'id_card_number' => 'No. KTP ini sudah dipakai '.$holder->name.' ('.$holder->nik.', '.$holder->statusLabel().').'
+                    .($holder->status === 'active' ? ' Karyawan yang sama tidak perlu didata dua kali.' : ' Bila orangnya kembali bekerja, aktifkan kembali data lamanya.'),
+            ]);
+        }
+
+        return $data;
     }
 
     private function formData(Employee $employee): array

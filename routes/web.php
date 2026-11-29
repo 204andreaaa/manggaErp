@@ -241,6 +241,9 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('employees/{employee}/account-request', [\App\Http\Controllers\Erp\AccountRequestController::class, 'store'])->name('employees.account-request');
             Route::post('employees/{employee}/exit', [\App\Http\Controllers\Erp\AccountRequestController::class, 'exit'])->name('employees.exit');
             Route::delete('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'destroy'])->name('employees.destroy');
+            Route::post('employees/{employee}/documents', [\App\Http\Controllers\Erp\EmployeeDocumentController::class, 'store'])->name('employees.documents.store');
+            Route::get('employees/{employee}/documents/{document}', [\App\Http\Controllers\Erp\EmployeeDocumentController::class, 'show'])->name('employees.documents.show');
+            Route::delete('employees/{employee}/documents/{document}', [\App\Http\Controllers\Erp\EmployeeDocumentController::class, 'destroy'])->name('employees.documents.destroy');
             Route::resource('employee-advances', \App\Http\Controllers\Erp\EmployeeAdvanceController::class)->except(['index']);
             Route::get('attendances', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'attendances'])->name('attendances.index');
             Route::get('payroll', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'payroll'])->name('payroll.index');

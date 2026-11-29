@@ -156,6 +156,31 @@ class Employee extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function documents()
+    {
+        return $this->hasMany(EmployeeDocument::class)->latest('id');
+    }
+
+    /** Photo on the public disk, or null when there is none. */
+    public function photoUrl(): ?string
+    {
+        return $this->photo_path ? asset('storage/'.$this->photo_path) : null;
+    }
+
+    /** Another employee holding this KTP number (spaces and dots ignored), or null. */
+    public static function holderOfIdCard(?string $number, ?int $exceptId = null): ?self
+    {
+        $clean = preg_replace('/[\s.\-]/', '', (string) $number);
+        if ($clean === '') {
+            return null;
+        }
+
+        return static::on('master')->whereNotNull('id_card_number')
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->whereRaw("REPLACE(REPLACE(REPLACE(id_card_number, ' ', ''), '.', ''), '-', '') = ?", [$clean])
+            ->first();
+    }
+
     /** The PT (company / tenant) this employee works for. */
     public function project()
     {
