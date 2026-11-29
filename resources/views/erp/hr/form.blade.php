@@ -173,6 +173,25 @@
       </div>
     @endif
 
+    @unless($editing)
+      <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="request_account" value="1" id="request_account" @checked(old('request_account'))
+                   onchange="document.getElementById('account_notes_box').classList.toggle('d-none', !this.checked)">
+            <label class="form-check-label fw-semibold" for="request_account">
+              <i class="bx bx-key me-1 text-primary"></i>Ajukan akun login & email perusahaan ke IT
+            </label>
+            <div class="form-text">IT dapat notifikasi, lalu membuatkan akun dan email perusahaan untuk karyawan ini.</div>
+          </div>
+          <div id="account_notes_box" class="{{ old('request_account') ? '' : 'd-none' }}">
+            <label class="form-label">Catatan untuk IT</label>
+            <textarea name="account_notes" class="form-control" rows="2" maxlength="2000" placeholder="Misal: butuh akses RF & kasbon, mulai kerja 1 Des">{{ old('account_notes') }}</textarea>
+          </div>
+        </div>
+      </div>
+    @endunless
+
     <div class="d-flex justify-content-end gap-2">
       <a href="{{ $editing ? route('erp.hr.employees.show', $e) : route('erp.hr.employees.index') }}" class="btn btn-label-secondary">Batal</a>
       <button type="submit" class="btn btn-primary"><i class="bx bx-save me-1"></i>{{ $editing ? 'Simpan Perubahan' : 'Simpan Karyawan' }}</button>

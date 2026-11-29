@@ -22,7 +22,7 @@
 6. [Modul Keuangan](#6-modul-keuangan) — Payment Advice, Payment Terms, Invoice (tagihan ke customer)
 7. [Modul Budget Project dan Kasbon](#7-modul-budget-project-dan-kasbon)
 8. [Mesin Approval](#8-mesin-approval)
-9. [Modul Orang dan Organisasi](#9-modul-orang-dan-organisasi) — User, Role, Departemen, Karyawan, ADVEXNPJ
+9. [Modul Orang dan Organisasi](#9-modul-orang-dan-organisasi) — User, Role, Departemen, Karyawan, ADVEXNPJ, Pengajuan Akun
 10. [Master Data](#10-master-data)
 11. [Fitur pendukung](#11-fitur-pendukung) — Login, Project, Dashboard, Notifikasi, Laporan, Tampilan
 12. [Hak akses](#12-hak-akses)
@@ -596,7 +596,26 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Tab terakhir yang dibuka diingat lewat URL (`#kasbon` dst.).
 - Menu user di navbar punya link **Profil Saya** ke halaman karyawan sendiri.
 
-### 9.5 ADVEXNPJ — Advance-Expense Declaration Non Project
+### 9.5 Pengajuan akun (HRD → IT)
+**Tujuan:** HRD tidak membuat akun login sendiri. HRD mendata karyawan, lalu meminta IT membuatkan akun login dan email perusahaan; akunnya otomatis tersambung ke data karyawan.
+
+- **Cara HRD mengajukan** (yang punya `employees.create` atau `employees.update`):
+  - saat **Tambah Karyawan**, centang "Ajukan akun login & email perusahaan ke IT" + catatan untuk IT; atau
+  - di halaman detail karyawan, tombol **Ajukan Akun ke IT** (modal dengan catatan).
+  - Hanya bisa bila karyawan aktif, belum punya akun, dan tidak ada pengajuan yang masih menunggu. Setelah ditolak boleh mengajukan lagi.
+- **Notifikasi ke IT:** semua superadmin dan admin mendapat notifikasi "Pengajuan akun baru" (real-time) yang membuka halaman pengajuan.
+- **Menu Pengajuan Akun** (User Management / System, hanya pemegang `users.create`): daftar per status Menunggu / Selesai / Ditolak / Semua, badge jumlah yang menunggu di menu.
+- **IT memproses:** email perusahaan dibuat dulu di layanan email kantor (di luar aplikasi). Form berisi data dari HRD (karyawan, PT, departemen, jabatan, HP, mulai kerja, catatan) dan isian:
+  - username (usulan: nama depan, ditambah angka bila sudah dipakai), email perusahaan, no. HP (dari karyawan), password + ulangi (min 6);
+  - role (usulan dari departemen karyawan, lihat §9.3; departemen Executive tanpa usulan). Hanya superadmin yang boleh memberi role superadmin;
+  - akses perusahaan (default PT karyawan; admin hanya bisa memberi perusahaan yang dia sendiri punya, superadmin semua).
+- **Saat disimpan:** akun aktif dibuat dengan nama dan jabatan dari data karyawan, disambungkan ke karyawan (`employees.user_id`), email perusahaan ikut tersimpan di data karyawan, pengajuan jadi **Selesai** (tercatat siapa dan kapan). Data karyawan lain tidak berubah dan tidak dibuat karyawan baru. HRD pengaju mendapat notifikasi berisi username dan email (**password tidak dikirim**; IT menyampaikannya langsung).
+- **Tolak:** wajib alasan; pengajuan jadi **Ditolak** dan HRD mendapat notifikasi berisi alasannya.
+- Pengajuan yang sudah Selesai/Ditolak tidak bisa diproses lagi.
+- **Di halaman karyawan:** Akun Login tertulis "Menunggu dibuatkan IT" selama ada pengajuan yang menunggu, dan riwayat pengajuan (tanggal, pengaju, status, pemroses, catatan, alasan tolak) tampil di Ringkasan.
+- Tabel master baru `account_requests` (employee_id, type = create, status pending/done/rejected, notes, requested_by, processed_by, processed_at, reject_reason, user_id).
+
+### 9.6 ADVEXNPJ — Advance-Expense Declaration Non Project
 **Tujuan:** mencatat uang yang diberikan ke karyawan di luar project (pinjaman, tunjangan, klaim, denda, acara kantor) beserta pertanggungjawabannya. **Tanpa approval.**
 
 | Field | Aturan |
@@ -703,6 +722,8 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Buat PO | `purchase_orders.create` |
 | Verifikasi PO / GR tanpa Approval Config | `purchase_orders.verify` / `goods_receipts.verify` |
 | Melihat semua tab karyawan | karyawan itu sendiri, hrd, ceo, admin, superadmin |
+| Mengajukan akun login karyawan ke IT | pemegang `employees.create` atau `employees.update` (hrd, head_hr, admin, superadmin) |
+| Memproses / menolak pengajuan akun (menu Pengajuan Akun) | pemegang `users.create` (admin, superadmin) |
 | Melihat gaji, KTP, NPWP, BPJS, rekening dan data pribadi karyawan | hrd, head_hr, ceo, superadmin, dan karyawan itu sendiri (lihat saja); mengisi/mengubahnya: hrd, head_hr, superadmin (yang punya `employees.create/update`) |
 
 ### 12.3 Hak akses default per role
@@ -787,7 +808,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
-| 2026-11-26 | 1.9 | Modul baru **Kendaraan** (GA): kendaraan Own / Rent dengan field wajib mengikuti Salesforce, status sewa (Expired / Not Yet) dan peringatan STNK/pajak. Item RF bisa memilih plat, jenis biaya (Sewa / Servis / Lainnya) dan periode sewa; biaya kendaraan diambil dari PO yang approved, dan PO sewa yang approved memajukan akhir sewa. Harga sewa kontrak per Bulan atau per Tahun. Approval memakai jalur RF/PO yang ada. Permission `vehicles.*` (GA penuh, CEO lihat). Menu "Rental Mobil GA (Soon)" diganti halaman Kendaraan. **Satu tenant = satu PT:** tenant disebut "Perusahaan" di layar dan menyimpan identitas PT (nama legal, logo, alamat, telepon, fax, email, website, NPWP) yang menjadi kop cetakan PO/GR dan default Invoice To di PO (sebelumnya Mandau tertulis langsung di cetakan). Pilihan Perusahaan di Invoice dihapus (PT penagih = tenant; data lama tidak dihapus, hanya tidak ditampilkan). Badge perusahaan aktif di navbar untuk pindah perusahaan tanpa logout, dan item "Ganti Perusahaan" di menu user. Menu Perusahaan (Tenant) tidak lagi tampil untuk admin (halamannya memang hanya untuk superadmin). Seeder kendaraan contoh `ErpVehicleSeeder`. **Data karyawan milik HRD:** form Tambah/Edit Karyawan dengan field Perusahaan (PT); gaji, KTP, NPWP, BPJS, rekening dan data pribadi hanya untuk HRD, CEO, superadmin dan karyawan itu sendiri (admin tidak); menyimpan user tidak lagi menimpa data karyawan, dan NIK otomatis memakai nomor berikutnya di seri (bukan id user). |
+| 2026-11-26 | 1.9 | Modul baru **Kendaraan** (GA): kendaraan Own / Rent dengan field wajib mengikuti Salesforce, status sewa (Expired / Not Yet) dan peringatan STNK/pajak. Item RF bisa memilih plat, jenis biaya (Sewa / Servis / Lainnya) dan periode sewa; biaya kendaraan diambil dari PO yang approved, dan PO sewa yang approved memajukan akhir sewa. Harga sewa kontrak per Bulan atau per Tahun. Approval memakai jalur RF/PO yang ada. Permission `vehicles.*` (GA penuh, CEO lihat). Menu "Rental Mobil GA (Soon)" diganti halaman Kendaraan. **Satu tenant = satu PT:** tenant disebut "Perusahaan" di layar dan menyimpan identitas PT (nama legal, logo, alamat, telepon, fax, email, website, NPWP) yang menjadi kop cetakan PO/GR dan default Invoice To di PO (sebelumnya Mandau tertulis langsung di cetakan). Pilihan Perusahaan di Invoice dihapus (PT penagih = tenant; data lama tidak dihapus, hanya tidak ditampilkan). Badge perusahaan aktif di navbar untuk pindah perusahaan tanpa logout, dan item "Ganti Perusahaan" di menu user. Menu Perusahaan (Tenant) tidak lagi tampil untuk admin (halamannya memang hanya untuk superadmin). Seeder kendaraan contoh `ErpVehicleSeeder`. **Data karyawan milik HRD:** form Tambah/Edit Karyawan dengan field Perusahaan (PT); gaji, KTP, NPWP, BPJS, rekening dan data pribadi hanya untuk HRD, CEO, superadmin dan karyawan itu sendiri (admin tidak); menyimpan user tidak lagi menimpa data karyawan, dan NIK otomatis memakai nomor berikutnya di seri (bukan id user). **Pengajuan akun HRD → IT:** HRD mengajukan akun login + email perusahaan (centang saat tambah karyawan atau tombol di halaman karyawan), IT dapat notifikasi dan menu Pengajuan Akun, lalu membuat akun yang otomatis tersambung ke karyawan atau menolak dengan alasan; HRD dapat notifikasi balik. |
 | 2026-11-20 | 1.8 | Centang "Update WID" di form rincian invoice dihapus karena artinya tidak diketahui dan tidak berpengaruh apa pun ke WID (sebelumnya hanya disimpan sebagai tanda). Kolom lamanya di database dibiarkan, tidak dipakai lagi. |
 | 2026-11-19 | 1.7 | Pajak di invoice customer: PPN % dan PPh % per invoice (default diatur admin di halaman Tarif Pajak Default, awal 11% dan 2%), keduanya dihitung dari Nilai Invoice. Nilai Invoice tetap sebelum pajak; yang harus dibayar customer = Nilai Invoice + PPN − PPh, dan PPh langsung dianggap terbayar. Detail invoice menampilkan Nilai Invoice, Nilai Invoice + PPN, Harus Dibayar Customer (Nilai Invoice + PPN − PPh), Sudah Dibayar, Belum Dibayar. Tabel master baru `app_settings`. |
 | 2026-11-19 | 1.6 | Hak akses per divisi disamakan (`RolePermissionSeeder`): pekerjaan sendiri penuh, modul divisi lain hanya lihat tanpa menu, staff tanpa approve/reject/hapus/verify. Aksi tulis dicek dari permission saja, bukan nama role (sebelumnya mis. Finance bisa ubah/hapus Payment Terms walau hanya punya izin lihat). Tombol aksi disembunyikan bila tidak punya izin. Sidebar per divisi: Kasbon dan Expense pindah ke Pengajuan Umum, Budget Plans ikut Finance untuk orang Finance, GR ikut Logistik untuk orang Logistik. Approve/reject kasbon dan expense cukup ditunjuk di Approval Config (sebelumnya macet karena tidak ada role selain superadmin yang punya `advance_requests.approve`); approver dan pemohon bisa membuka detailnya. Tim project dan Finance kini mendapat akses kasbon/expense. |
@@ -812,8 +833,7 @@ Temuan dari pembacaan kode saat menyusun PRD ini. Belum semuanya diverifikasi de
 
 Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah dihapus dari daftar ini (lihat Changelog).
 
-**Pengajuan akun HRD → IT (direncanakan)**
-- Tahap 2: HRD mengajukan pembuatan akun login + email perusahaan untuk karyawan; IT (superadmin/admin) memproses atau menolak, akun otomatis tersambung ke karyawan.
+**Pengajuan akun HRD → IT (lanjutan yang direncanakan)**
 - Tahap 3: HRD mengajukan penonaktifan akun saat karyawan resign; saat diproses IT akun nonaktif dan status karyawan jadi resign. Karyawan tanpa akun bisa langsung ditandai resign oleh HRD.
 - Menu Users tetap ada untuk keadaan darurat, nantinya hanya superadmin dan wajib memilih karyawan yang sudah ada.
 - Absensi menyusul.

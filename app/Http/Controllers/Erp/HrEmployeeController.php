@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Erp;
 
 use App\Http\Controllers\Controller;
+use App\Models\AccountRequest;
 use App\Models\Employee;
 use App\Models\Erp\AdvanceRequest;
 use App\Models\Erp\EmployeeAdvance;
@@ -68,7 +69,12 @@ class HrEmployeeController extends Controller
             ->sortByDesc(fn ($row) => $row[1]?->format('Y-m-d His'))
             ->take(8)->values();
 
-        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity'));
+        $accountRequests = AccountRequest::with('requester', 'processor')
+            ->where('employee_id', $employee->id)->latest('id')->get();
+        $canRequestAccount = AccountRequest::canRequest($viewer)
+            && AccountRequestController::cannotRequestFor($employee) === null;
+
+        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount'));
     }
 
     public function create()
@@ -90,11 +96,21 @@ class HrEmployeeController extends Controller
         abort_unless(auth()->user()->hasPermission('employees.create'), 403);
 
         $data = $this->validated($request);
+        $extra = $request->validate([
+            'request_account' => ['nullable', 'boolean'],
+            'account_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
         $data['nik'] = ($data['nik'] ?? null) ?: Employee::nextNik();
         $data['status'] = 'active';
         $employee = Employee::on('master')->create($data);
 
-        return redirect()->route('erp.hr.employees.show', $employee)->with('success', 'Karyawan '.$employee->name.' berhasil ditambahkan.');
+        $message = 'Karyawan '.$employee->name.' berhasil ditambahkan.';
+        if (! empty($extra['request_account'])) {
+            AccountRequestController::submit($employee, $request->user(), $extra['account_notes'] ?? null);
+            $message .= ' Pengajuan akun login & email perusahaan sudah dikirim ke IT.';
+        }
+
+        return redirect()->route('erp.hr.employees.show', $employee)->with('success', $message);
     }
 
     public function edit(Employee $employee)

@@ -216,6 +216,12 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('users/bulk-destroy', [\App\Http\Controllers\Erp\UserController::class, 'bulkDestroy'])->name('users.bulk-destroy');
         Route::resource('users', \App\Http\Controllers\Erp\UserController::class)->except(['create', 'edit', 'show']);
         Route::resource('roles', \App\Http\Controllers\Erp\RoleController::class)->except(['create', 'edit', 'show']);
+
+        // Account requests from HRD, processed by IT
+        Route::get('account-requests', [\App\Http\Controllers\Erp\AccountRequestController::class, 'index'])->name('account-requests.index');
+        Route::get('account-requests/{accountRequest}', [\App\Http\Controllers\Erp\AccountRequestController::class, 'show'])->name('account-requests.show');
+        Route::post('account-requests/{accountRequest}/complete', [\App\Http\Controllers\Erp\AccountRequestController::class, 'complete'])->name('account-requests.complete');
+        Route::post('account-requests/{accountRequest}/reject', [\App\Http\Controllers\Erp\AccountRequestController::class, 'reject'])->name('account-requests.reject');
         
         // Master Departments
         Route::patch('departments/{department}/toggle-status', [\App\Http\Controllers\Erp\DepartmentController::class, 'toggleStatus'])->name('departments.toggle_status');
@@ -232,6 +238,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'show'])->name('employees.show');
             Route::get('employees/{employee}/edit', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'edit'])->name('employees.edit');
             Route::put('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'update'])->name('employees.update');
+            Route::post('employees/{employee}/account-request', [\App\Http\Controllers\Erp\AccountRequestController::class, 'store'])->name('employees.account-request');
             Route::resource('employee-advances', \App\Http\Controllers\Erp\EmployeeAdvanceController::class)->except(['index']);
             Route::get('attendances', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'attendances'])->name('attendances.index');
             Route::get('payroll', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'payroll'])->name('payroll.index');

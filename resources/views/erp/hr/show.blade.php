@@ -39,7 +39,7 @@
     ['bx-time-five', 'warning', 'Masa Kerja', $years],
     ['bx-calendar-x', 'danger', 'Akhir Kontrak / Probation', $e->end_contract_date?->format('d M Y') ?? '-'],
     $sensitive ? ['bx-credit-card', 'secondary', 'Rekening Bank', $bank ? $bank.($e->bank_account_holder ? ' a.n '.$e->bank_account_holder : '') : '-'] : null,
-    ['bx-key', 'primary', 'Akun Login', $e->user?->username ?? 'Belum terhubung'],
+    ['bx-key', 'primary', 'Akun Login', $e->user?->username ?? ($accountRequests->contains('status', 'pending') ? 'Menunggu dibuatkan IT' : 'Belum terhubung')],
   ];
   $info = array_filter($info);
   $declarationCount = $kasbons->sum(fn ($k) => $k->expenseDeclarations->count()) + $standaloneDeclarations->count();
@@ -73,6 +73,12 @@
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
   @endif
+  @if(session('error'))
+    <div class="alert alert-danger alert-dismissible d-flex align-items-center border-0 shadow-sm" role="alert">
+      <i class="bx bx-error-circle fs-4 me-2"></i>{{ session('error') }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+  @endif
 
   <div class="d-flex justify-content-between align-items-center mb-3">
     <nav aria-label="breadcrumb">
@@ -82,6 +88,9 @@
       </ol>
     </nav>
     <div class="d-flex gap-2">
+      @if($canRequestAccount)
+        <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#accountRequestModal"><i class="bx bx-key me-1"></i>Ajukan Akun ke IT</button>
+      @endif
       @if($canEdit)
         <a href="{{ route('erp.hr.employees.edit', $e) }}" class="btn btn-sm btn-primary"><i class="bx bx-edit me-1"></i>Edit Data</a>
       @endif
@@ -149,6 +158,24 @@
                 <ul class="hr-info-list" id="employee-private-data">
                   @foreach($private as [$label, $value])
                     <li><div class="min-w-0"><div class="hr-info-label">{{ $label }}</div><div class="hr-info-value">{{ $value }}</div></div></li>
+                  @endforeach
+                </ul>
+              @endif
+              @if($accountRequests->isNotEmpty())
+                <h6 class="hr-section-title mt-4"><span class="avatar avatar-sm"><span class="avatar-initial rounded bg-label-success"><i class="bx bx-key"></i></span></span>Pengajuan Akun ke IT</h6>
+                <ul class="hr-info-list" id="employee-account-requests">
+                  @foreach($accountRequests as $ar)
+                    <li>
+                      <div class="min-w-0">
+                        <div class="hr-info-label">{{ $ar->created_at->format('d M Y H:i') }} · oleh {{ $ar->requester?->name ?? '-' }}</div>
+                        <div class="hr-info-value">
+                          <span class="badge bg-label-{{ \App\Models\AccountRequest::STATUS_COLORS[$ar->status] ?? 'secondary' }}">{{ \App\Models\AccountRequest::STATUS_LABELS[$ar->status] ?? $ar->status }}</span>
+                          @if($ar->processor)<small class="text-muted ms-1">{{ $ar->processor->name }}, {{ $ar->processed_at?->format('d M Y') }}</small>@endif
+                        </div>
+                        @if($ar->notes)<div class="small text-muted">Catatan: {{ $ar->notes }}</div>@endif
+                        @if($ar->reject_reason)<div class="small text-danger">Alasan ditolak: {{ $ar->reject_reason }}</div>@endif
+                      </div>
+                    </li>
                   @endforeach
                 </ul>
               @endif
@@ -378,6 +405,29 @@
     </div>
   </div>
 </div>
+
+@if($canRequestAccount)
+<div class="modal fade" id="accountRequestModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="{{ route('erp.hr.employees.account-request', $e) }}" class="modal-content">
+      @csrf
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bx bx-key me-1 text-success"></i>Ajukan Akun ke IT</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">IT akan membuatkan akun login dan email perusahaan untuk <strong>{{ $e->name }}</strong>, lalu akunnya tersambung otomatis ke data karyawan ini.</p>
+        <label class="form-label">Catatan untuk IT</label>
+        <textarea name="notes" class="form-control" rows="3" maxlength="2000" placeholder="Misal: butuh akses RF & kasbon"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-success">Kirim ke IT</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
 
 @push('scripts')
 <script>
