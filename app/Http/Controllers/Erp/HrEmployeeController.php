@@ -96,7 +96,9 @@ class HrEmployeeController extends Controller
         $canRehire = AccountRequest::canRequest($viewer) && $employee->status !== 'active';
         $canReactivate = AccountRequest::canRequest($viewer) && AccountRequestController::cannotReactivate($employee) === null;
         $departments = \App\Models\Department::where('status', 'active')->orderBy('name')->pluck('name');
-        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount', 'canExit', 'canDelete', 'canRehire', 'canReactivate', 'departments'));
+        $companies = \App\Models\Project::on('master')->where('is_active', true)->orderBy('name')->get();
+        $employee->loadMissing('user.projects');
+        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount', 'canExit', 'canDelete', 'canRehire', 'canReactivate', 'departments', 'companies'));
     }
 
     public function create()
@@ -121,6 +123,8 @@ class HrEmployeeController extends Controller
         $extra = $request->validate([
             'request_account' => ['nullable', 'boolean'],
             'account_notes' => ['nullable', 'string', 'max:2000'],
+            'account_projects' => ['nullable', 'array'],
+            'account_projects.*' => ['integer', 'exists:master.projects,id'],
         ]);
         $data['nik'] = ($data['nik'] ?? null) ?: Employee::nextNik();
         $data['status'] = 'active';
@@ -129,7 +133,7 @@ class HrEmployeeController extends Controller
 
         $message = 'Karyawan '.$employee->name.' berhasil ditambahkan.';
         if (! empty($extra['request_account'])) {
-            AccountRequestController::submit($employee, $request->user(), $extra['account_notes'] ?? null);
+            AccountRequestController::submit($employee, $request->user(), $extra['account_notes'] ?? null, $extra['account_projects'] ?? []);
             $message .= ' Pengajuan akun login & email perusahaan sudah dikirim ke IT.';
         }
 

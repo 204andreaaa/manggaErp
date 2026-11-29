@@ -7,7 +7,7 @@
   $r = $accountRequest;
   $e = $employee;
   $oldRoles = old('roles', $suggestedRole ? [$suggestedRole] : []);
-  $oldProjects = array_map('intval', old('projects', $e->project_id ? [$e->project_id] : []));
+  $oldProjects = array_map('intval', old('projects', $r->requested_projects ?: ($e->project_id ? [$e->project_id] : [])));
 @endphp
 
 @section('content')
@@ -41,7 +41,10 @@
         <div class="card-body">
           <dl class="mb-0">
             <dt class="small text-muted">Karyawan</dt><dd>{{ $e->name }} <small class="text-muted">({{ $e->nik }})</small></dd>
-            <dt class="small text-muted">Perusahaan</dt><dd>{{ $e->project?->letterheadName() ?? '-' }}</dd>
+            <dt class="small text-muted">Perusahaan (kontrak & gaji)</dt><dd>{{ $e->project?->letterheadName() ?? '-' }}</dd>
+            @if($r->type === 'create')
+              <dt class="small text-muted">Akses diminta HRD</dt><dd>{{ $requestedProjects->pluck('name')->implode(', ') ?: '-' }}</dd>
+            @endif
             <dt class="small text-muted">Departemen / Jabatan</dt><dd>{{ $e->department ?? '-' }} / {{ $e->position ?? '-' }}</dd>
             <dt class="small text-muted">No. HP</dt><dd>{{ $e->phone ?? '-' }}</dd>
             <dt class="small text-muted">Mulai kerja</dt><dd>{{ $e->join_date?->format('d M Y') ?? '-' }}</dd>

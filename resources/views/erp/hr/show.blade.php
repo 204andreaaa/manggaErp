@@ -32,7 +32,9 @@
   $years = $e->join_date ? number_format($e->join_date->floatDiffInYears(now()), 1, ',', '.').' tahun' : '-';
   $bank = collect([$e->bank_name, $e->bank_account_number])->filter()->implode(' · ');
   $info = [
-    ['bx-buildings', 'info', 'Perusahaan', $e->project?->letterheadName() ?? '-'],
+    ['bx-buildings', 'info', 'Perusahaan (kontrak & gaji)', $e->project?->letterheadName() ?? '-'],
+    ($alsoAt = $e->user?->projects->where('id', '!=', $e->project_id)->pluck('name')->implode(', '))
+        ? ['bx-transfer', 'info', 'Juga bekerja di', $alsoAt] : null,
     ['bx-envelope', 'primary', 'Email', $e->email ?: '-'],
     ['bx-phone', 'success', 'Telepon', $e->phone ?: '-'],
     ['bx-calendar-check', 'info', 'Tanggal Bergabung', $e->join_date?->format('d M Y') ?? '-'],
@@ -601,6 +603,15 @@
       </div>
       <div class="modal-body">
         <p class="mb-2">IT akan membuatkan akun login dan email perusahaan untuk <strong>{{ $e->name }}</strong>, lalu akunnya tersambung otomatis ke data karyawan ini.</p>
+        <label class="form-label">Catatan untuk IT</label>
+        <label class="form-label d-block">Butuh akses ke perusahaan</label>
+        @foreach($companies as $c)
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" name="projects[]" value="{{ $c->id }}" id="req_proj{{ $c->id }}" @checked($c->id === $e->project_id)>
+            <label class="form-check-label" for="req_proj{{ $c->id }}">{{ $c->name }}</label>
+          </div>
+        @endforeach
+        <div class="form-text mb-2">Perusahaan kontraknya selalu ikut.</div>
         <label class="form-label">Catatan untuk IT</label>
         <textarea name="notes" class="form-control" rows="3" maxlength="2000" placeholder="Misal: butuh akses RF & kasbon"></textarea>
       </div>

@@ -266,6 +266,46 @@ class AccountRequestTest extends ErpTestCase
         $this->assertSame(1, $employee->employmentPeriods()->count());
     }
 
+    public function test_hrd_asks_for_access_to_both_companies_and_it_starts_from_that(): void
+    {
+        $imprima = \App\Models\Project::create(['name' => 'Imprima', 'legal_name' => 'PT Intertel Media Prima', 'db_name' => 'mangga_test_unused_'.uniqid(), 'is_active' => true]);
+        $superadmin = $this->makeUser('superadmin');
+
+        $this->actingInProject($this->hrd)->get(route('erp.hr.employees.create'))->assertOk()->assertSee('Butuh akses ke perusahaan');
+        $this->post(route('erp.hr.employees.store'), [
+            'name' => 'Budi Santoso', 'project_id' => $this->project->id, 'employment_status' => 'contract',
+            'department' => 'General Affair', 'position' => 'Driver',
+            'request_account' => 1, 'account_projects' => [$imprima->id],
+        ])->assertSessionHasNoErrors();
+
+        // the contract company always comes along
+        $request = AccountRequest::firstOrFail();
+        $this->assertEqualsCanonicalizing([$this->project->id, $imprima->id], $request->requested_projects);
+
+        $this->actingInProject($superadmin)->get(route('erp.account-requests.show', $request))->assertOk()
+            ->assertSee('Akses diminta HRD')
+            ->assertSee('value="'.$imprima->id.'" id="proj'.$imprima->id.'" checked', false);
+
+        $this->post(route('erp.account-requests.complete', $request), [
+            'username' => 'budi', 'email' => 'budi@mandau.id', 'password' => 'rahasia1', 'password_confirmation' => 'rahasia1',
+            'roles' => ['general_affair'], 'projects' => [$this->project->id, $imprima->id],
+        ])->assertSessionHasNoErrors();
+
+        // the employee page shows the contract company and the other one
+        $employee = Employee::where('name', 'Budi Santoso')->first();
+        $this->actingInProject($this->hrd)->get(route('erp.hr.employees.show', $employee))->assertOk()
+            ->assertSee('Perusahaan (kontrak &amp; gaji)', false)->assertSee('Juga bekerja di')->assertSee('Imprima');
+    }
+
+    public function test_master_data_pages_say_they_apply_to_every_company(): void
+    {
+        $this->actingInProject($this->makeUser('superadmin'));
+
+        foreach (['erp.users.index', 'erp.roles.index', 'erp.account-requests.index', 'erp.hr.employees.index'] as $route) {
+            $this->get(route($route))->assertOk()->assertSee('Berlaku untuk semua perusahaan');
+        }
+    }
+
     public function test_the_menu_shows_the_waiting_count_to_it_only(): void
     {
         AccountRequest::create(['employee_id' => $this->employee()->id, 'requested_by' => $this->hrd->id]);

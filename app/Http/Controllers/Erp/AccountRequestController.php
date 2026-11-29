@@ -26,13 +26,17 @@ class AccountRequestController extends Controller
     public function store(Request $request, Employee $employee)
     {
         abort_unless(AccountRequest::canRequest($request->user()), 403);
-        $data = $request->validate(['notes' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate([
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'projects' => ['nullable', 'array'],
+            'projects.*' => ['integer', 'exists:master.projects,id'],
+        ]);
 
         if ($error = self::cannotRequestFor($employee)) {
             return back()->with('error', $error);
         }
 
-        self::submit($employee, $request->user(), $data['notes'] ?? null);
+        self::submit($employee, $request->user(), $data['notes'] ?? null, $data['projects'] ?? []);
 
         return back()->with('success', 'Pengajuan akun untuk '.$employee->name.' sudah dikirim ke IT.');
     }
@@ -215,13 +219,17 @@ class AccountRequestController extends Controller
     }
 
     /** Saves the request and tells IT (superadmin and admin). */
-    public static function submit(Employee $employee, User $requester, ?string $notes): AccountRequest
+    public static function submit(Employee $employee, User $requester, ?string $notes, array $projects = []): AccountRequest
     {
+        // the company of the employee's contract is always asked for
+        $projects = collect($projects)->push($employee->project_id)->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+
         $accountRequest = AccountRequest::create([
             'employee_id' => $employee->id,
             'type' => 'create',
             'status' => 'pending',
             'notes' => $notes,
+            'requested_projects' => $projects,
             'requested_by' => $requester->id,
         ]);
 
@@ -267,6 +275,7 @@ class AccountRequestController extends Controller
                 ? Project::orderBy('name')->get()
                 : $me->projects()->orderBy('name')->get(),
             'suggestedUsername' => $this->suggestedUsername($employee),
+            'requestedProjects' => Project::whereIn('id', $accountRequest->requested_projects ?: [])->orderBy('name')->get(),
         ]);
     }
 

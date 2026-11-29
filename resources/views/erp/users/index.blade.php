@@ -9,6 +9,8 @@
 
     <div class="container-xxl flex-grow-1 container-p-y">
 
+        @include('erp.partials.all_companies_note', ['what' => 'Akun login dan role-nya'])
+
         {{-- Toolbar & Filters --}}
         <div class="card mb-3">
             <div class="card-body">

@@ -46,7 +46,7 @@
             <input type="text" name="name" class="form-control" value="{{ $v('name') }}" required maxlength="255">
           </div>
           <div class="col-md-4">
-            <label class="form-label">Perusahaan (PT) <span class="text-danger">*</span></label>
+            <label class="form-label">Perusahaan (kontrak & gaji) <span class="text-danger">*</span></label>
             <select name="project_id" class="form-select" required>
               <option value="">- Pilih PT -</option>
               @foreach($companies as $c)
@@ -203,6 +203,16 @@
             <div class="form-text">IT dapat notifikasi, lalu membuatkan akun dan email perusahaan untuk karyawan ini.</div>
           </div>
           <div id="account_notes_box" class="{{ old('request_account') ? '' : 'd-none' }}">
+            <label class="form-label">Catatan untuk IT</label>
+            <label class="form-label d-block mt-1">Butuh akses ke perusahaan</label>
+            @foreach($companies as $c)
+              <div class="form-check form-check-inline">
+                <input class="form-check-input" type="checkbox" name="account_projects[]" value="{{ $c->id }}" id="acc_proj{{ $c->id }}"
+                       @checked(in_array($c->id, array_map('intval', old('account_projects', [])), true))>
+                <label class="form-check-label" for="acc_proj{{ $c->id }}">{{ $c->name }}</label>
+              </div>
+            @endforeach
+            <div class="form-text mb-2">Perusahaan kontraknya selalu ikut. Centang yang lain bila ia juga bekerja di sana.</div>
             <label class="form-label">Catatan untuk IT</label>
             <textarea name="account_notes" class="form-control" rows="2" maxlength="2000" placeholder="Misal: butuh akses RF & kasbon, mulai kerja 1 Des">{{ old('account_notes') }}</textarea>
           </div>

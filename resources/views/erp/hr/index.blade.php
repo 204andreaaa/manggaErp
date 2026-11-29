@@ -23,6 +23,8 @@
         </div>
     </div>
 
+    @include('erp.partials.all_companies_note', ['what' => 'Data karyawan'])
+
     {{-- Stats Cards --}}
     <div class="row g-3 mb-4">
         <div class="col-sm-6 col-lg-3">

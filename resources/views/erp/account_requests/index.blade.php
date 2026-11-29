@@ -16,6 +16,8 @@
     </div>
   </div>
 
+  @include('erp.partials.all_companies_note', ['what' => 'Akun login yang dibuat dari pengajuan'])
+
   @if(session('success'))
     <div class="alert alert-success alert-dismissible border-0 shadow-sm" role="alert">
       <i class="bx bx-check-circle me-1"></i>{{ session('success') }}

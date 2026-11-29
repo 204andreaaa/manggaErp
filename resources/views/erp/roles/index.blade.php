@@ -90,6 +90,8 @@
         </div>
     </div>
 
+    @include('erp.partials.all_companies_note', ['what' => 'Role beserta menu dan hak aksesnya'])
+
     @if (session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             <i class="bx bx-check-circle me-1"></i> {{ session('success') }}
