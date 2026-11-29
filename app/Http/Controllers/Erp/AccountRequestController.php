@@ -46,11 +46,73 @@ class AccountRequestController extends Controller
         if ($employee->status !== 'active') {
             return 'Karyawan ini tidak aktif.';
         }
-        if (AccountRequest::where('employee_id', $employee->id)->where('status', 'pending')->exists()) {
+        if (AccountRequest::where('employee_id', $employee->id)->where('type', 'create')->where('status', 'pending')->exists()) {
             return 'Masih ada pengajuan akun yang menunggu IT.';
         }
 
         return null;
+    }
+
+    /** Why HRD cannot mark this employee as leaving, or null when it can. */
+    public static function cannotExit(Employee $employee): ?string
+    {
+        if ($employee->status !== 'active') {
+            return 'Karyawan ini sudah tidak aktif.';
+        }
+        if (AccountRequest::where('employee_id', $employee->id)->where('type', 'deactivate')->where('status', 'pending')->exists()) {
+            return 'Pengajuan nonaktif akun masih menunggu IT.';
+        }
+
+        return null;
+    }
+
+    /**
+     * HRD marks an employee as leaving (resign / terminated). With an active login account
+     * IT is asked to deactivate it and the employee status changes when IT does; without
+     * one HRD's entry takes effect at once.
+     */
+    public function exit(Request $request, Employee $employee)
+    {
+        $me = $request->user();
+        abort_unless(AccountRequest::canRequest($me), 403);
+        $data = $request->validate([
+            'exit_status' => ['required', Rule::in(['resigned', 'terminated'])],
+            'exit_date' => ['required', 'date'],
+            'exit_reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($error = self::cannotExit($employee)) {
+            return back()->with('error', $error);
+        }
+
+        if ($employee->user && $employee->user->status === 'active') {
+            $accountRequest = AccountRequest::create([
+                'employee_id' => $employee->id, 'type' => 'deactivate', 'status' => 'pending',
+                'notes' => $data['exit_reason'] ?? null, 'exit_status' => $data['exit_status'],
+                'exit_date' => $data['exit_date'], 'requested_by' => $me->id,
+            ]);
+            NotificationHelper::notifyAdmins(
+                'account_request', 'Pengajuan nonaktif akun',
+                $me->name.' mengajukan penonaktifan akun '.$employee->user->username.' ('.$employee->name.'), '
+                    .Employee::STATUS_LABELS[$data['exit_status']].' per '.\Illuminate\Support\Carbon::parse($data['exit_date'])->format('d M Y').'.',
+                route('erp.account-requests.show', $accountRequest), 'account_request', $accountRequest->id
+            );
+
+            return back()->with('success', 'Pengajuan nonaktif akun '.$employee->name.' sudah dikirim ke IT. Status karyawan berubah setelah IT memproses.');
+        }
+
+        DB::connection('master')->transaction(function () use ($employee, $data, $me) {
+            $employee->update([
+                'status' => $data['exit_status'], 'exit_date' => $data['exit_date'], 'exit_reason' => $data['exit_reason'] ?? null,
+            ]);
+            // an account still waiting to be made is no longer needed
+            AccountRequest::where('employee_id', $employee->id)->where('type', 'create')->where('status', 'pending')->update([
+                'status' => 'rejected', 'reject_reason' => 'Karyawan keluar sebelum akun dibuat.',
+                'processed_by' => $me->id, 'processed_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', $employee->name.' ditandai '.$employee->statusLabel().'.');
     }
 
     /** Saves the request and tells IT (superadmin and admin). */
@@ -116,7 +178,14 @@ class AccountRequestController extends Controller
         abort_unless(AccountRequest::canProcess($me), 403);
         abort_unless($accountRequest->isPending(), 422, 'Pengajuan ini sudah diproses.');
 
+        if ($accountRequest->type === 'deactivate') {
+            return $this->completeExit($accountRequest, $me);
+        }
+
         $employee = $accountRequest->employee;
+        if ($employee->status !== 'active') {
+            return back()->with('error', 'Karyawan ini sudah tidak aktif.');
+        }
         if ($employee->user_id) {
             return back()->with('error', 'Karyawan ini sudah punya akun login.');
         }
@@ -174,6 +243,34 @@ class AccountRequestController extends Controller
             ->with('success', 'Akun '.$user->username.' dibuat dan tersambung ke karyawan '.$employee->name.'. Sampaikan password ke karyawan secara langsung.');
     }
 
+    /** IT deactivates the account; the employee then gets HRD's exit status and date. */
+    private function completeExit(AccountRequest $accountRequest, User $me)
+    {
+        $employee = $accountRequest->employee;
+        $user = $employee->user;
+
+        DB::connection('master')->transaction(function () use ($accountRequest, $employee, $user, $me) {
+            $user?->update(['status' => 'inactive']);
+            $employee->update([
+                'status' => $accountRequest->exit_status ?: 'resigned',
+                'exit_date' => $accountRequest->exit_date,
+                'exit_reason' => $accountRequest->notes,
+            ]);
+            $accountRequest->update(['status' => 'done', 'user_id' => $user?->id, 'processed_by' => $me->id, 'processed_at' => now()]);
+        });
+
+        if ($accountRequest->requested_by) {
+            NotificationHelper::send(
+                $accountRequest->requested_by, 'account_request_done', 'Akun sudah dinonaktifkan',
+                'Akun '.($user?->username ?? '-').' ('.$employee->name.') sudah dinonaktifkan IT; status karyawan: '.$employee->fresh()->statusLabel().'.',
+                route('erp.hr.employees.show', $employee), 'account_request', $accountRequest->id
+            );
+        }
+
+        return redirect()->route('erp.account-requests.index')
+            ->with('success', 'Akun '.($user?->username ?? '-').' dinonaktifkan dan '.$employee->name.' tercatat '.$employee->fresh()->statusLabel().'.');
+    }
+
     public function reject(Request $request, AccountRequest $accountRequest)
     {
         abort_unless(AccountRequest::canProcess($request->user()), 403);
@@ -187,8 +284,8 @@ class AccountRequestController extends Controller
 
         if ($accountRequest->requested_by) {
             NotificationHelper::send(
-                $accountRequest->requested_by, 'account_request_rejected', 'Pengajuan akun ditolak',
-                'Pengajuan akun '.$accountRequest->employee->name.' ditolak IT: '.$data['reject_reason'],
+                $accountRequest->requested_by, 'account_request_rejected', 'Pengajuan ditolak',
+                'Pengajuan '.strtolower(AccountRequest::TYPE_LABELS[$accountRequest->type] ?? 'akun').' untuk '.$accountRequest->employee->name.' ditolak IT: '.$data['reject_reason'],
                 route('erp.hr.employees.show', $accountRequest->employee), 'account_request', $accountRequest->id
             );
         }

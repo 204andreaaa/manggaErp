@@ -11,6 +11,12 @@ use Tests\ErpTestCase;
  */
 class EmployeeFormTest extends ErpTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \App\Models\Department::firstOrCreate(['code' => 'GA'], ['name' => 'General Affair', 'status' => 'active']);
+    }
+
     private function payload(array $extra = []): array
     {
         return array_merge([
@@ -49,6 +55,38 @@ class EmployeeFormTest extends ErpTestCase
             ->post(route('erp.hr.employees.store'), $this->payload(['email' => 'palsu@mandau.id']))->assertSessionHasNoErrors();
 
         $this->assertNull(Employee::where('name', 'Budi Santoso')->value('email'));
+    }
+
+    public function test_department_and_position_are_required_and_the_department_must_be_on_the_list(): void
+    {
+        $this->actingInProject($this->makeUser('hrd'));
+
+        $this->post(route('erp.hr.employees.store'), $this->payload(['department' => '', 'position' => '']))
+            ->assertSessionHasErrors(['department', 'position']);
+        $this->post(route('erp.hr.employees.store'), $this->payload(['department' => 'Divisi Ngarang']))
+            ->assertSessionHasErrors('department');
+        $this->assertSame(0, Employee::count());
+    }
+
+    public function test_head_of_hr_deletes_a_wrong_entry_but_not_someone_who_has_used_the_system(): void
+    {
+        $wrong = Employee::create($this->payload(['nik' => 'EMP-0601', 'name' => 'Salah Input']));
+        $withAccount = Employee::create($this->payload(['nik' => 'EMP-0602', 'user_id' => $this->makeUser('staff')->id]));
+        $withAdvance = Employee::create($this->payload(['nik' => 'EMP-0603', 'name' => 'Punya Advance']));
+        \App\Models\Erp\EmployeeAdvance::create(['code' => 'ADVEXNPJ-09001', 'employee_id' => $withAdvance->id, 'status' => 'Draft', 'currency' => 'IDR', 'advance_amount' => 1000]);
+
+        // HRD staff has no delete right
+        $this->actingInProject($this->makeUser('hrd'))->delete(route('erp.hr.employees.destroy', $wrong))->assertForbidden();
+
+        $this->actingInProject($this->makeUser('head_hr'));
+        $this->get(route('erp.hr.employees.show', $wrong))->assertOk()->assertSee('Hapus');
+        $this->delete(route('erp.hr.employees.destroy', $wrong))->assertRedirect(route('erp.hr.employees.index'));
+        $this->assertNull(Employee::find($wrong->id));
+
+        $this->delete(route('erp.hr.employees.destroy', $withAccount))->assertSessionHas('error', fn ($m) => str_contains($m, 'akun login'));
+        $this->delete(route('erp.hr.employees.destroy', $withAdvance))->assertSessionHas('error', fn ($m) => str_contains($m, 'ADVEXNPJ'));
+        $this->assertNotNull(Employee::find($withAccount->id));
+        $this->assertNotNull(Employee::find($withAdvance->id));
     }
 
     public function test_the_next_nik_follows_the_series(): void

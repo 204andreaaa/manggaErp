@@ -40,6 +40,7 @@
         <thead class="table-light">
           <tr>
             <th>Tanggal</th>
+            <th>Jenis</th>
             <th>Karyawan</th>
             <th>Perusahaan</th>
             <th>Departemen & Jabatan</th>
@@ -52,6 +53,7 @@
           @forelse($requests as $r)
             <tr>
               <td><small>{{ $r->created_at->format('d M Y H:i') }}</small></td>
+              <td><span class="badge bg-label-{{ $r->type === 'deactivate' ? 'danger' : 'primary' }}">{{ AccountRequest::TYPE_LABELS[$r->type] ?? $r->type }}</span></td>
               <td>
                 <div class="fw-semibold">{{ $r->employee?->name ?? '-' }}</div>
                 <small class="text-muted">{{ $r->employee?->nik }}</small>
@@ -73,7 +75,7 @@
               </td>
             </tr>
           @empty
-            <tr><td colspan="7" class="text-center text-muted py-4">Tidak ada pengajuan</td></tr>
+            <tr><td colspan="8" class="text-center text-muted py-4">Tidak ada pengajuan</td></tr>
           @endforelse
         </tbody>
       </table>

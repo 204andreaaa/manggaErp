@@ -10,17 +10,18 @@ class AccountRequest extends Model
     protected $connection = 'master';
 
     protected $fillable = [
-        'employee_id', 'type', 'status', 'notes', 'requested_by',
+        'employee_id', 'type', 'status', 'notes', 'exit_status', 'exit_date', 'requested_by',
         'processed_by', 'processed_at', 'reject_reason', 'user_id',
     ];
 
     protected $casts = [
         'processed_at' => 'datetime',
+        'exit_date' => 'date',
     ];
 
     public const STATUS_LABELS = ['pending' => 'Menunggu IT', 'done' => 'Selesai', 'rejected' => 'Ditolak'];
     public const STATUS_COLORS = ['pending' => 'warning', 'done' => 'success', 'rejected' => 'danger'];
-    public const TYPE_LABELS = ['create' => 'Buat Akun & Email'];
+    public const TYPE_LABELS = ['create' => 'Buat Akun & Email', 'deactivate' => 'Nonaktifkan Akun (Keluar)'];
 
     public function employee()
     {

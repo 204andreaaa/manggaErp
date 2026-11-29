@@ -73,8 +73,9 @@ class HrEmployeeController extends Controller
             ->where('employee_id', $employee->id)->latest('id')->get();
         $canRequestAccount = AccountRequest::canRequest($viewer)
             && AccountRequestController::cannotRequestFor($employee) === null;
-
-        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount'));
+        $canExit = AccountRequest::canRequest($viewer) && AccountRequestController::cannotExit($employee) === null;
+        $canDelete = $viewer->hasPermission('employees.delete') && $employee->status === 'active' && ! $employee->user_id;
+        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount', 'canExit', 'canDelete'));
     }
 
     public function create()
@@ -131,6 +132,21 @@ class HrEmployeeController extends Controller
         return redirect()->route('erp.hr.employees.show', $employee)->with('success', 'Data karyawan berhasil diperbarui.');
     }
 
+    /** Only a wrong entry is deleted: no account, no ADVEXNPJ (see Employee::deletionBlocker). */
+    public function destroy(Employee $employee)
+    {
+        abort_unless(auth()->user()->hasPermission('employees.delete'), 403);
+
+        if ($reason = $employee->deletionBlocker()) {
+            return back()->with('error', $reason);
+        }
+
+        $name = $employee->name;
+        $employee->delete();
+
+        return redirect()->route('erp.hr.employees.index')->with('success', 'Data karyawan '.$name.' dihapus.');
+    }
+
     /** Sensitive fields are only taken from HRD / CEO / superadmin; anyone else leaves them as they are. */
     private function validated(Request $request, ?Employee $employee = null): array
     {
@@ -139,8 +155,8 @@ class HrEmployeeController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['nullable', 'string', 'max:25'],
             'project_id' => ['required', 'integer', 'exists:master.projects,id'],
-            'department' => ['nullable', 'string', 'max:100'],
-            'position' => ['nullable', 'string', 'max:100'],
+            'department' => ['required', 'string', 'max:100', \Illuminate\Validation\Rule::exists('master.departments', 'name')->where('status', 'active')],
+            'position' => ['required', 'string', 'max:100'],
             'employment_status' => ['required', 'in:permanent,contract,internship,freelance,probation'],
             'join_date' => ['nullable', 'date'],
             'end_contract_date' => ['nullable', 'date', 'after_or_equal:join_date'],

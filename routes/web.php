@@ -239,6 +239,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('employees/{employee}/edit', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'edit'])->name('employees.edit');
             Route::put('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'update'])->name('employees.update');
             Route::post('employees/{employee}/account-request', [\App\Http\Controllers\Erp\AccountRequestController::class, 'store'])->name('employees.account-request');
+            Route::post('employees/{employee}/exit', [\App\Http\Controllers\Erp\AccountRequestController::class, 'exit'])->name('employees.exit');
+            Route::delete('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'destroy'])->name('employees.destroy');
             Route::resource('employee-advances', \App\Http\Controllers\Erp\EmployeeAdvanceController::class)->except(['index']);
             Route::get('attendances', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'attendances'])->name('attendances.index');
             Route::get('payroll', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'payroll'])->name('payroll.index');

@@ -55,8 +55,8 @@
             </select>
           </div>
           <div class="col-md-4">
-            <label class="form-label">Departemen</label>
-            <select name="department" class="form-select">
+            <label class="form-label">Departemen <span class="text-danger">*</span></label>
+            <select name="department" class="form-select" required>
               <option value="">- Pilih Departemen -</option>
               @foreach($departments->when($e->department && ! $departments->contains($e->department), fn ($d) => $d->push($e->department)) as $d)
                 <option value="{{ $d }}" @selected($v('department') === $d)>{{ $d }}</option>
@@ -64,8 +64,8 @@
             </select>
           </div>
           <div class="col-md-4">
-            <label class="form-label">Jabatan</label>
-            <input type="text" name="position" class="form-control" value="{{ $v('position') }}" maxlength="100">
+            <label class="form-label">Jabatan <span class="text-danger">*</span></label>
+            <input type="text" name="position" class="form-control" value="{{ $v('position') }}" maxlength="100" required>
           </div>
           <div class="col-md-4">
             <label class="form-label">Status Kepegawaian <span class="text-danger">*</span></label>

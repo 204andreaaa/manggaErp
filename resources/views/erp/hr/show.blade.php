@@ -39,7 +39,12 @@
     ['bx-time-five', 'warning', 'Masa Kerja', $years],
     ['bx-calendar-x', 'danger', 'Akhir Kontrak / Probation', $e->end_contract_date?->format('d M Y') ?? '-'],
     $sensitive ? ['bx-credit-card', 'secondary', 'Rekening Bank', $bank ? $bank.($e->bank_account_holder ? ' a.n '.$e->bank_account_holder : '') : '-'] : null,
-    ['bx-key', 'primary', 'Akun Login', $e->user?->username ?? ($accountRequests->contains('status', 'pending') ? 'Menunggu dibuatkan IT' : 'Belum terhubung')],
+    ['bx-key', 'primary', 'Akun Login', $e->user
+        ? $e->user->username.($e->user->status === 'active' ? '' : ' (nonaktif)')
+        : ($accountRequests->where('type', 'create')->contains('status', 'pending') ? 'Menunggu dibuatkan IT' : 'Belum terhubung')],
+    $e->status !== 'active' ? ['bx-log-out', 'danger', 'Keluar', $e->statusLabel().' per '.($e->exit_date?->format('d M Y') ?? '-').($e->exit_reason ? ' · '.$e->exit_reason : '')] : null,
+    $accountRequests->where('type', 'deactivate')->contains('status', 'pending')
+        ? ['bx-time', 'warning', 'Keluar', 'Menunggu IT menonaktifkan akun'] : null,
   ];
   $info = array_filter($info);
   $declarationCount = $kasbons->sum(fn ($k) => $k->expenseDeclarations->count()) + $standaloneDeclarations->count();
@@ -91,6 +96,16 @@
       @if($canRequestAccount)
         <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#accountRequestModal"><i class="bx bx-key me-1"></i>Ajukan Akun ke IT</button>
       @endif
+      @if($canExit)
+        <button type="button" class="btn btn-sm btn-label-danger" data-bs-toggle="modal" data-bs-target="#exitModal"><i class="bx bx-log-out me-1"></i>Resign / Keluar</button>
+      @endif
+      @if($canDelete)
+        <form method="POST" action="{{ route('erp.hr.employees.destroy', $e) }}" class="d-inline"
+              onsubmit="return confirm('Hapus data karyawan {{ addslashes($e->name) }}? Hanya untuk data yang salah input.')">
+          @csrf @method('DELETE')
+          <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bx bx-trash me-1"></i>Hapus</button>
+        </form>
+      @endif
       @if($canEdit)
         <a href="{{ route('erp.hr.employees.edit', $e) }}" class="btn btn-sm btn-primary"><i class="bx bx-edit me-1"></i>Edit Data</a>
       @endif
@@ -108,7 +123,7 @@
       <div class="flex-grow-1">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <h4 class="fw-bold mb-0">{{ $e->name }}</h4>
-          <span class="badge bg-label-{{ $e->status === 'active' ? 'success' : 'secondary' }} rounded-pill">{{ $e->status === 'active' ? 'Aktif' : ucfirst($e->status) }}</span>
+          <span class="badge bg-label-{{ $e->status === 'active' ? 'success' : 'danger' }} rounded-pill">{{ $e->statusLabel() }}</span>
           <span class="badge bg-label-primary rounded-pill">{{ ucfirst($e->employment_status ?? '-') }}</span>
         </div>
         <div class="hr-meta">
@@ -167,7 +182,7 @@
                   @foreach($accountRequests as $ar)
                     <li>
                       <div class="min-w-0">
-                        <div class="hr-info-label">{{ $ar->created_at->format('d M Y H:i') }} · oleh {{ $ar->requester?->name ?? '-' }}</div>
+                        <div class="hr-info-label">{{ \App\Models\AccountRequest::TYPE_LABELS[$ar->type] ?? $ar->type }} · {{ $ar->created_at->format('d M Y H:i') }} · oleh {{ $ar->requester?->name ?? '-' }}</div>
                         <div class="hr-info-value">
                           <span class="badge bg-label-{{ \App\Models\AccountRequest::STATUS_COLORS[$ar->status] ?? 'secondary' }}">{{ \App\Models\AccountRequest::STATUS_LABELS[$ar->status] ?? $ar->status }}</span>
                           @if($ar->processor)<small class="text-muted ms-1">{{ $ar->processor->name }}, {{ $ar->processed_at?->format('d M Y') }}</small>@endif
@@ -405,6 +420,44 @@
     </div>
   </div>
 </div>
+
+@if($canExit)
+<div class="modal fade" id="exitModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="{{ route('erp.hr.employees.exit', $e) }}" class="modal-content">
+      @csrf
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bx bx-log-out me-1 text-danger"></i>Resign / Keluar</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        @if($e->user && $e->user->status === 'active')
+          <div class="alert alert-warning small py-2">{{ $e->name }} punya akun login <strong>{{ $e->user->username }}</strong>. Pengajuan nonaktif dikirim ke IT; status karyawan berubah setelah IT menonaktifkan akunnya.</div>
+        @else
+          <div class="alert alert-info small py-2">Karyawan ini tidak punya akun login aktif, jadi statusnya langsung berubah.</div>
+        @endif
+        <div class="mb-3">
+          <label class="form-label">Jenis <span class="text-danger">*</span></label>
+          <select name="exit_status" class="form-select" required>
+            <option value="resigned">Resign (mengundurkan diri)</option>
+            <option value="terminated">Diberhentikan</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Tanggal terakhir kerja <span class="text-danger">*</span></label>
+          <input type="date" name="exit_date" class="form-control" value="{{ now()->format('Y-m-d') }}" required>
+        </div>
+        <label class="form-label">Alasan / catatan</label>
+        <textarea name="exit_reason" class="form-control" rows="2" maxlength="2000"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-danger">{{ $e->user && $e->user->status === 'active' ? 'Kirim ke IT' : 'Simpan' }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
 
 @if($canRequestAccount)
 <div class="modal fade" id="accountRequestModal" tabindex="-1" aria-hidden="true">

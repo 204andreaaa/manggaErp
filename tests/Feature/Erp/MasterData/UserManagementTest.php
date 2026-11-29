@@ -28,8 +28,12 @@ class UserManagementTest extends ErpTestCase
         Role::firstOrCreate(['slug' => 'procurement'], ['name' => 'Procurement']);
         $this->seedDepartments();
 
+        // an account is made for an employee HRD already entered
+        $employee = Employee::create(['nik' => 'EMP-'.random_int(1000, 9999).uniqid(), 'name' => 'Rina Procurement',
+            'department' => 'Procurement & Purchasing', 'position' => 'Buyer', 'status' => 'active']);
+
         return array_merge([
-            'name' => 'Rina Procurement',
+            'employee_id' => $employee->id,
             'username' => 'rina',
             'email' => 'rina@test.local',
             'phone' => '0811111',
@@ -68,9 +72,31 @@ class UserManagementTest extends ErpTestCase
         $this->assertTrue($user->projects()->whereKey($this->project->id)->exists(), 'new user is attached to the current project');
         Storage::disk('public')->assertExists($user->signature_path);
 
+        // the account joined the employee HRD entered; no second employee was made
         $employee = Employee::where('user_id', $user->id)->firstOrFail();
-        $this->assertSame('Procurement & Purchasing', $employee->department);
-        $this->assertMatchesRegularExpression('/^EMP-\d{4}$/', $employee->nik);
+        $this->assertSame('Rina Procurement', $employee->name);
+        $this->assertSame('Rina Procurement', $user->name);
+        $this->assertSame('Buyer', $user->position);
+        $this->assertSame('rina@test.local', $employee->email);
+        $this->assertSame(1, Employee::where('name', 'Rina Procurement')->count());
+    }
+
+    public function test_only_the_superadmin_adds_a_user_directly_and_only_for_an_employee_without_one(): void
+    {
+        $this->actingInProject($this->makeUser('admin'));
+        $this->post(route('erp.users.store'), $this->validUser())->assertForbidden();
+        $this->get(route('erp.users.index'))->assertOk()->assertDontSee('data-bs-target="#glassAddUser"', false);
+
+        $this->actingInProject($this->makeUser('superadmin'));
+        $taken = Employee::create(['nik' => 'EMP-7777', 'name' => 'Sudah Punya', 'status' => 'active', 'user_id' => $this->makeUser('staff')->id]);
+        $this->post(route('erp.users.store'), $this->validUser(['employee_id' => $taken->id]))->assertSessionHasErrors('employee_id');
+        $this->post(route('erp.users.store'), $this->validUser(['employee_id' => null]))->assertSessionHasErrors('employee_id');
+
+        // an open request from HRD for that employee is closed by the direct account
+        $data = $this->validUser();
+        $request = \App\Models\AccountRequest::create(['employee_id' => $data['employee_id']]);
+        $this->post(route('erp.users.store'), $data)->assertSessionHasNoErrors();
+        $this->assertSame('done', $request->fresh()->status);
     }
 
     public function test_create_rejects_duplicates_bad_password_and_unknown_role(): void
@@ -158,19 +184,23 @@ class UserManagementTest extends ErpTestCase
         $this->seedDepartments();
         Role::firstOrCreate(['slug' => 'general_affair'], ['name' => 'General Affair']);
         Role::firstOrCreate(['slug' => 'driver'], ['name' => 'Driver']);
+        Role::firstOrCreate(['slug' => 'procurement'], ['name' => 'Procurement']);
         $this->actingInProject($this->makeUser('superadmin'));
 
+        // an older account without employee data gets one when it is saved, department guessed from the role
         $cases = ['buyer' => ['procurement', 'Procurement & Purchasing'], 'gauser' => ['general_affair', 'General Affair (GA)'], 'driver' => ['driver', null]];
         foreach ($cases as $username => [$role, $expected]) {
-            $this->from(route('erp.users.index'))->post(route('erp.users.store'), $this->validUser([
-                'username' => $username, 'email' => $username.'@test.local', 'phone' => null, 'department' => '', 'roles' => [$role],
-            ]))->assertSessionHasNoErrors();
-            $this->assertSame($expected, User::where('username', $username)->first()->employee->department, $username);
+            $user = $this->makeUser('staff', [], ['username' => $username, 'email' => $username.'@test.local']);
+            $this->from(route('erp.users.index'))->put(route('erp.users.update', $user), [
+                'name' => $user->name, 'username' => $username, 'email' => $username.'@test.local', 'department' => '', 'roles' => [$role], 'status' => 'active',
+            ])->assertSessionHasNoErrors();
+            $this->assertSame($expected, $user->fresh()->employee->department, $username);
         }
 
         // only names on the master list are accepted
-        $this->post(route('erp.users.store'), $this->validUser(['username' => 'x', 'email' => 'x@test.local', 'phone' => null, 'department' => 'Procurement & GA']))
-            ->assertSessionHasErrors('department');
+        $user = $this->makeUser('staff');
+        $this->put(route('erp.users.update', $user), ['name' => $user->name, 'username' => $user->username, 'email' => $user->email,
+            'department' => 'Procurement & GA', 'roles' => ['procurement'], 'status' => 'active'])->assertSessionHasErrors('department');
     }
 
     public function test_data_fix_moves_employees_onto_the_master_department_list(): void

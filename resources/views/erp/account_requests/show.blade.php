@@ -35,7 +35,7 @@
     <div class="col-lg-4">
       <div class="card shadow-sm border-0">
         <div class="card-header d-flex justify-content-between align-items-center">
-          <h6 class="mb-0 fw-bold">Data dari HRD</h6>
+          <h6 class="mb-0 fw-bold">{{ AccountRequest::TYPE_LABELS[$r->type] ?? 'Pengajuan' }}</h6>
           <span class="badge bg-label-{{ AccountRequest::STATUS_COLORS[$r->status] ?? 'secondary' }}">{{ AccountRequest::STATUS_LABELS[$r->status] ?? $r->status }}</span>
         </div>
         <div class="card-body">
@@ -46,6 +46,10 @@
             <dt class="small text-muted">No. HP</dt><dd>{{ $e->phone ?? '-' }}</dd>
             <dt class="small text-muted">Mulai kerja</dt><dd>{{ $e->join_date?->format('d M Y') ?? '-' }}</dd>
             <dt class="small text-muted">Diajukan</dt><dd>{{ $r->requester?->name ?? '-' }}, {{ $r->created_at->format('d M Y H:i') }}</dd>
+            @if($r->type === 'deactivate')
+              <dt class="small text-muted">Akun</dt><dd>{{ $e->user?->username ?? '-' }}</dd>
+              <dt class="small text-muted">Keluar</dt><dd>{{ \App\Models\Employee::STATUS_LABELS[$r->exit_status] ?? '-' }} per {{ $r->exit_date?->format('d M Y') ?? '-' }}</dd>
+            @endif
             <dt class="small text-muted">Catatan HRD</dt><dd class="mb-0">{{ $r->notes ?: '-' }}</dd>
           </dl>
         </div>
@@ -57,11 +61,34 @@
         <div class="card shadow-sm border-0">
           <div class="card-body">
             <p class="mb-1">Diproses oleh <strong>{{ $r->processor?->name ?? '-' }}</strong> pada {{ $r->processed_at?->format('d M Y H:i') }}.</p>
-            @if($r->user)<p class="mb-0">Akun dibuat: <strong>{{ $r->user->username }}</strong> · {{ $r->user->email }}</p>@endif
+            @if($r->user)<p class="mb-0">{{ $r->type === 'deactivate' ? 'Akun dinonaktifkan' : 'Akun dibuat' }}: <strong>{{ $r->user->username }}</strong> · {{ $r->user->email }}</p>@endif
             @if($r->reject_reason)<p class="mb-0 text-danger">Alasan ditolak: {{ $r->reject_reason }}</p>@endif
           </div>
         </div>
-      @else
+      @elseif($r->type === 'deactivate')
+        <form method="POST" action="{{ route('erp.account-requests.complete', $r) }}" class="card shadow-sm border-0 mb-4"
+              onsubmit="return confirm('Nonaktifkan akun {{ $e->user?->username }}? Akun langsung tidak bisa login.')">
+          @csrf
+          <div class="card-header"><h6 class="mb-0 fw-bold"><i class="bx bx-user-x me-1 text-danger"></i>Nonaktifkan Akun</h6></div>
+          <div class="card-body">
+            <p class="mb-2">Akun <strong>{{ $e->user?->username ?? '-' }}</strong> akan dinonaktifkan (langsung tidak bisa login dan yang sedang login keluar), lalu {{ $e->name }} tercatat <strong>{{ \App\Models\Employee::STATUS_LABELS[$r->exit_status] ?? 'Resign' }}</strong> per {{ $r->exit_date?->format('d M Y') }}.</p>
+            <div class="alert alert-info small py-2 mb-0">Jangan lupa menutup juga email perusahaannya ({{ $e->user?->email ?? '-' }}) di layanan email kantor. Data dan dokumen karyawan tetap tersimpan.</div>
+          </div>
+          <div class="card-footer text-end">
+            <button type="submit" class="btn btn-danger"><i class="bx bx-check me-1"></i>Nonaktifkan & Selesaikan</button>
+          </div>
+        </form>
+      @endif
+      @if($r->isPending() && $r->type === 'deactivate')
+        <form method="POST" action="{{ route('erp.account-requests.reject', $r) }}" class="card shadow-sm border-0">
+          @csrf
+          <div class="card-body">
+            <label class="form-label fw-semibold text-danger">Tolak pengajuan</label>
+            <textarea name="reject_reason" class="form-control mb-2" rows="2" maxlength="2000" required></textarea>
+            <button type="submit" class="btn btn-label-danger btn-sm">Tolak & beri tahu HRD</button>
+          </div>
+        </form>
+      @elseif($r->isPending())
         <form method="POST" action="{{ route('erp.account-requests.complete', $r) }}" class="card shadow-sm border-0 mb-4" autocomplete="off">
           @csrf
           <div class="card-header"><h6 class="mb-0 fw-bold"><i class="bx bx-user-plus me-1 text-primary"></i>Buat Akun</h6></div>

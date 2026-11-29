@@ -40,7 +40,7 @@ class AccountRequestTest extends ErpTestCase
     public function test_hrd_requests_the_account_while_adding_the_employee_and_it_is_notified(): void
     {
         $this->actingInProject($this->hrd)->post(route('erp.hr.employees.store'), [
-            'name' => 'Budi Santoso', 'project_id' => $this->project->id, 'employment_status' => 'contract',
+            'name' => 'Budi Santoso', 'project_id' => $this->project->id, 'employment_status' => 'contract', 'department' => 'General Affair', 'position' => 'Driver',
             'request_account' => 1, 'account_notes' => 'butuh akses RF',
         ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($m) => str_contains($m, 'dikirim ke IT'));
 
@@ -58,7 +58,7 @@ class AccountRequestTest extends ErpTestCase
     public function test_adding_an_employee_without_the_tick_makes_no_request(): void
     {
         $this->actingInProject($this->hrd)->post(route('erp.hr.employees.store'), [
-            'name' => 'Sopir Harian', 'project_id' => $this->project->id, 'employment_status' => 'freelance',
+            'name' => 'Sopir Harian', 'project_id' => $this->project->id, 'employment_status' => 'freelance', 'department' => 'General Affair', 'position' => 'Driver',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(0, AccountRequest::count());
@@ -143,6 +143,65 @@ class AccountRequestTest extends ErpTestCase
             'roles' => ['superadmin'], 'projects' => [$this->project->id],
         ])->assertSessionHasErrors('roles');
         $this->assertSame('pending', $request->fresh()->status);
+    }
+
+    public function test_resign_with_an_account_goes_to_it_who_deactivates_it(): void
+    {
+        $account = $this->makeUser('general_affair', [], ['username' => 'budi']);
+        $employee = $this->employee(['user_id' => $account->id]);
+
+        $this->actingInProject($this->hrd)->get(route('erp.hr.employees.show', $employee))->assertOk()->assertSee('Resign / Keluar');
+        $this->post(route('erp.hr.employees.exit', $employee), ['exit_status' => 'resigned', 'exit_date' => '2026-12-31', 'exit_reason' => 'Pindah kerja'])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'dikirim ke IT'));
+
+        // nothing changes until IT acts
+        $this->assertSame('active', $employee->fresh()->status);
+        $this->assertSame('active', $account->fresh()->status);
+        $request = AccountRequest::where('type', 'deactivate')->firstOrFail();
+        $this->assertTrue(Notification::where('user_id', $this->it->id)->where('title', 'Pengajuan nonaktif akun')->exists());
+        $this->post(route('erp.hr.employees.exit', $employee), ['exit_status' => 'resigned', 'exit_date' => '2026-12-31'])->assertSessionHas('error');
+
+        $this->actingInProject($this->it)->get(route('erp.account-requests.show', $request))->assertOk()->assertSee('Nonaktifkan Akun');
+        $this->post(route('erp.account-requests.complete', $request))->assertRedirect(route('erp.account-requests.index'));
+
+        $this->assertSame('inactive', $account->fresh()->status);
+        $employee->refresh();
+        $this->assertSame('resigned', $employee->status);
+        $this->assertSame('2026-12-31', $employee->exit_date->toDateString());
+        $this->assertSame('Pindah kerja', $employee->exit_reason);
+        $this->assertSame('done', $request->fresh()->status);
+        $this->assertTrue(Notification::where('user_id', $this->hrd->id)->where('title', 'Akun sudah dinonaktifkan')->exists());
+
+        $this->actingInProject($this->hrd)->get(route('erp.hr.employees.show', $employee))->assertOk()
+            ->assertSee('Resign per 31 Dec 2026')->assertDontSee('Resign / Keluar');
+    }
+
+    public function test_resign_without_an_account_takes_effect_at_once(): void
+    {
+        $employee = $this->employee();
+        $waiting = AccountRequest::create(['employee_id' => $employee->id, 'requested_by' => $this->hrd->id]);
+
+        $this->actingInProject($this->hrd)->post(route('erp.hr.employees.exit', $employee), ['exit_status' => 'terminated', 'exit_date' => '2026-11-30'])
+            ->assertSessionHas('success');
+
+        $this->assertSame('terminated', $employee->fresh()->status);
+        $this->assertSame(1, AccountRequest::count());                  // no request to IT
+        $this->assertSame('rejected', $waiting->fresh()->status);       // the account still waiting is dropped
+        $this->post(route('erp.hr.employees.account-request', $employee))->assertSessionHas('error');
+    }
+
+    public function test_it_rejects_a_deactivation_and_nothing_changes(): void
+    {
+        $account = $this->makeUser('staff');
+        $employee = $this->employee(['user_id' => $account->id]);
+        $this->actingInProject($this->hrd)->post(route('erp.hr.employees.exit', $employee), ['exit_status' => 'resigned', 'exit_date' => '2026-12-31']);
+        $request = AccountRequest::where('type', 'deactivate')->firstOrFail();
+
+        $this->actingInProject($this->it)->post(route('erp.account-requests.reject', $request), ['reject_reason' => 'Masih kontrak'])->assertSessionHasNoErrors();
+
+        $this->assertSame('active', $account->fresh()->status);
+        $this->assertSame('active', $employee->fresh()->status);
+        $this->assertTrue(Notification::where('user_id', $this->hrd->id)->where('body', 'like', '%Masih kontrak%')->exists());
     }
 
     public function test_the_menu_shows_the_waiting_count_to_it_only(): void

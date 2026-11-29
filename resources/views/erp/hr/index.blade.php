@@ -139,11 +139,7 @@
                                 @endif
                             </td>
                             <td class="text-center">
-                                @if($emp->status === 'active')
-                                    <span class="badge bg-label-success">Aktif</span>
-                                @else
-                                    <span class="badge bg-label-secondary">{{ ucfirst($emp->status) }}</span>
-                                @endif
+                                <span class="badge bg-label-{{ $emp->status === 'active' ? 'success' : 'danger' }}">{{ $emp->statusLabel() }}</span>
                             </td>
                         </tr>
                     @empty

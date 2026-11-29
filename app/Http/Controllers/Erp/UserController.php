@@ -67,8 +67,11 @@ class UserController extends Controller
         $departments = Department::where('status', 'active')->orderBy('name')->get(['id', 'code', 'name']);
         $projects = $this->manageableProjects($me);
         $currentProjectId = (int) session('project_id');
+        // a new account belongs to an employee HRD already entered and who has none yet
+        $availableEmployees = Employee::on('master')->with('project')->whereNull('user_id')
+            ->where('status', 'active')->orderBy('name')->get();
 
-        return view('erp.users.index', compact('users', 'warehouses', 'allRoles', 'departments', 'me', 'projects', 'currentProjectId'));
+        return view('erp.users.index', compact('users', 'warehouses', 'allRoles', 'departments', 'me', 'projects', 'currentProjectId', 'availableEmployees'));
     }
 
     /** Projects whose access this admin may hand out: all for a superadmin, otherwise their own. */
@@ -95,15 +98,16 @@ class UserController extends Controller
     public function store(Request $request)
     {
         $me = $this->ensureCanManageUsers('users.create');
+        // accounts come from HRD's request (menu Pengajuan Akun); creating one here
+        // directly is the superadmin's way out for urgent cases
+        abort_unless($me->hasRole('superadmin'), 403, 'Akun baru dibuat lewat Pengajuan Akun dari HRD.');
         $isWarehouse = $me->hasRole('warehouse');
 
         $data = $request->validate([
-            'name'         => ['required','string','max:150'],
+            'employee_id'  => ['required', Rule::exists('master.employees', 'id')->whereNull('user_id')->where('status', 'active')],
             'username'     => ['required','alpha_dash','max:150','unique:master.users,username'],
             'email'        => ['required','email','max:190','unique:master.users,email'],
             'phone'        => ['nullable','string','max:20','unique:master.users,phone'],
-            'position'     => ['nullable','string','max:100'],
-            'department'   => ['nullable','string','max:100', Rule::exists('master.departments','name')->where('status','active')],
             'signature'    => ['nullable','image','mimes:jpg,jpeg,png,webp','max:2048'],
             'password'     => ['required','confirmed','min:6'],
             'roles'        => ['array','min:1'],
@@ -141,9 +145,12 @@ class UserController extends Controller
             'public'
         );
 
+        $employee = Employee::on('master')->findOrFail($data['employee_id']);
         $payload = collect($data)->only([
-            'name','username','email','phone','position','warehouse_id','status'
+            'username','email','phone','warehouse_id','status'
         ])->toArray();
+        $payload['name'] = $employee->name;
+        $payload['position'] = $employee->position;
 
         $payload['password'] = Hash::make($data['password']);
 
@@ -151,11 +158,9 @@ class UserController extends Controller
             $payload['signature_path'] = $signaturePath;
         }
 
-        $customDept = $data['department'] ?? null;
-
         $projectIds = $request->has('projects') ? ($data['projects'] ?? []) : null;
 
-        $user = DB::transaction(function () use ($me, $payload, $roleIds, $customDept, $projectIds) {
+        $user = DB::transaction(function () use ($me, $payload, $roleIds, $employee, $projectIds) {
             $user = User::create($payload);
             $user->roles()->sync($roleIds);
 
@@ -169,7 +174,10 @@ class UserController extends Controller
                 }
             }
 
-            $this->syncEmployeeProfile($user, $customDept);
+            // the account joins the employee HRD entered; an open request for it is done
+            $employee->update(['user_id' => $user->id, 'email' => $user->email, 'signature_path' => $user->signature_path]);
+            \App\Models\AccountRequest::where('employee_id', $employee->id)->where('type', 'create')->where('status', 'pending')
+                ->update(['status' => 'done', 'user_id' => $user->id, 'processed_by' => $me->id, 'processed_at' => now()]);
 
             return $user;
         });

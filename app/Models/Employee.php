@@ -38,6 +38,8 @@ class Employee extends Model
         'employment_status',
         'join_date',
         'end_contract_date',
+        'exit_date',
+        'exit_reason',
         'basic_salary',
         'photo_path',
         'signature_path',
@@ -49,8 +51,59 @@ class Employee extends Model
         'date_of_birth'     => 'date',
         'join_date'         => 'date',
         'end_contract_date' => 'date',
+        'exit_date'         => 'date',
         'basic_salary'      => 'decimal:2',
     ];
+
+    public const STATUS_LABELS = ['active' => 'Aktif', 'resigned' => 'Resign', 'terminated' => 'Diberhentikan'];
+
+    public function statusLabel(): string
+    {
+        return self::STATUS_LABELS[$this->status] ?? ucfirst((string) $this->status);
+    }
+
+    /**
+     * Why this employee cannot be deleted, or null when it can. Only a wrong entry may be
+     * deleted: no login account and no ADVEXNPJ in any company. Anyone who has worked in
+     * the system leaves through resign instead, so their documents keep their owner.
+     */
+    public function deletionBlocker(): ?string
+    {
+        if ($this->user_id) {
+            return 'Karyawan ini sudah punya akun login. Gunakan Resign / Keluar.';
+        }
+
+        foreach (Project::on('master')->get() as $project) {
+            // the company that is open is read on its own connection; the others on a probe
+            $connection = config('database.connections.tenant.database') === $project->db_name ? 'tenant' : 'tenant_probe';
+            try {
+                if ($connection === 'tenant_probe') {
+                    config(['database.connections.tenant_probe' => array_merge(config('database.connections.tenant'), [
+                        'host' => $project->db_host,
+                        'port' => $project->db_port,
+                        'database' => $project->db_name,
+                        'username' => $project->db_username,
+                        'password' => $project->db_password,
+                    ])]);
+                    \Illuminate\Support\Facades\DB::purge('tenant_probe');
+                }
+                $used = \Illuminate\Support\Facades\DB::connection($connection)
+                    ->table('erp_employee_advances')->where('employee_id', $this->id)->exists();
+            } catch (\Throwable $e) {
+                return 'Data perusahaan '.$project->name.' tidak bisa dicek, jadi karyawan belum bisa dihapus.';
+            } finally {
+                if ($connection === 'tenant_probe') {
+                    \Illuminate\Support\Facades\DB::purge('tenant_probe');
+                }
+            }
+
+            if ($used) {
+                return 'Karyawan ini sudah punya ADVEXNPJ di '.$project->name.'. Gunakan Resign / Keluar.';
+            }
+        }
+
+        return null;
+    }
 
     /** Roles that see every tab of any employee's page. */
     public const SEES_ALL_ROLES = ['hrd', 'ceo', 'admin', 'superadmin'];

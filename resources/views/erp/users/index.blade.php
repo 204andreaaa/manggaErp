@@ -66,7 +66,13 @@
                         @endif
 
                         @if(auth()->user()->hasPermission('users.create'))
-                            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#glassAddUser">
+                            <a href="{{ route('erp.account-requests.index') }}" class="btn btn-outline-primary">
+                                <i class="bx bx-key"></i> Pengajuan Akun
+                            </a>
+                        @endif
+                        @if(auth()->user()->hasPermission('users.create') && auth()->user()->hasRole('superadmin'))
+                            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#glassAddUser"
+                                    title="Darurat: akun normalnya dibuat lewat Pengajuan Akun dari HRD">
                                 <i class="bx bx-plus"></i> Add User
                             </button>
                         @endif
@@ -248,10 +254,22 @@
                     enctype="multipart/form-data">
                     @csrf
 
+                    <div class="alert alert-warning small py-2">
+                        Normalnya akun dibuat dari <a href="{{ route('erp.account-requests.index') }}">Pengajuan Akun</a> HRD.
+                        Di sini hanya untuk keadaan darurat, dan tetap harus memilih karyawan yang sudah didata HRD.
+                    </div>
+
                     <div class="mb-3">
-                        <label class="form-label">Name</label>
-                        <input name="name" value="{{ old('name') }}"
-                            class="form-control bg-transparent border-secondary" required>
+                        <label class="form-label">Karyawan <span class="text-danger">*</span></label>
+                        <select name="employee_id" class="form-select bg-transparent border-secondary" required>
+                            <option value="">— Pilih karyawan yang belum punya akun —</option>
+                            @foreach ($availableEmployees ?? [] as $emp)
+                                <option value="{{ $emp->id }}" @selected((string) old('employee_id') === (string) $emp->id)>
+                                    {{ $emp->name }} · {{ $emp->position ?? '-' }} · {{ $emp->department ?? '-' }}{{ $emp->project ? ' · '.$emp->project->name : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <div class="form-text">Nama, jabatan dan departemen mengikuti data karyawan dari HRD. Tidak ada di daftar? Minta HRD menambahkannya dulu.</div>
                     </div>
 
                     <div class="mb-3">
@@ -272,24 +290,6 @@
                             class="form-control bg-transparent border-secondary">
                     </div>
 
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label">Position (optional)</label>
-                            <input name="position" value="{{ old('position') }}"
-                                class="form-control bg-transparent border-secondary" placeholder="e.g. Staff, Manager">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Department / Divisi</label>
-                            <select name="department" class="form-select bg-transparent border-secondary">
-                                <option value="">— Auto (sesuai Role) —</option>
-                                @foreach ($departments ?? [] as $dept)
-                                    <option value="{{ $dept->name }}" {{ old('department') === $dept->name ? 'selected' : '' }}>
-                                        {{ $dept->name }} ({{ $dept->code }})
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-                    </div>
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Signature (Tanda Tangan Digital - Opsional)</label>
