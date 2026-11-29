@@ -281,14 +281,16 @@ class UserController extends Controller
         $dept = $customDept ?: Department::guessFromRoles($user)?->name;
 
         // HRD owns the employee data: an existing employee only gets its empty fields
-        // filled from the account, plus the signature that is kept on the account.
+        // filled from the account. IT owns the company email and the signature is kept
+        // on the account, so those two always follow the account.
         $employee = Employee::on('master')->where('user_id', $user->id)->first();
         if ($employee) {
-            foreach (['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'position' => $user->position, 'department' => $dept] as $field => $value) {
+            foreach (['name' => $user->name, 'phone' => $user->phone, 'position' => $user->position, 'department' => $dept] as $field => $value) {
                 if (blank($employee->{$field}) && filled($value)) {
                     $employee->{$field} = $value;
                 }
             }
+            $employee->email = $user->email;
             $employee->signature_path = $user->signature_path;
             $employee->save();
 

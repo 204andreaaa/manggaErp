@@ -137,7 +137,6 @@ class HrEmployeeController extends Controller
         $rules = [
             'nik' => ['nullable', 'string', 'max:50', \Illuminate\Validation\Rule::unique('master.employees', 'nik')->ignore($employee?->id)],
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:25'],
             'project_id' => ['required', 'integer', 'exists:master.projects,id'],
             'department' => ['nullable', 'string', 'max:100'],

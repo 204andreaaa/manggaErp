@@ -43,6 +43,14 @@ class EmployeeFormTest extends ErpTestCase
             ->assertSee('employee-private-data', false)->assertSee('3174000011112222')->assertSee('IDR 6.500.000');
     }
 
+    public function test_hrd_cannot_set_the_company_email(): void
+    {
+        $this->actingInProject($this->makeUser('hrd'))
+            ->post(route('erp.hr.employees.store'), $this->payload(['email' => 'palsu@mandau.id']))->assertSessionHasNoErrors();
+
+        $this->assertNull(Employee::where('name', 'Budi Santoso')->value('email'));
+    }
+
     public function test_the_next_nik_follows_the_series(): void
     {
         Employee::create(['name' => 'A', 'nik' => 'EMP-0041']);
@@ -108,6 +116,6 @@ class EmployeeFormTest extends ErpTestCase
         $this->assertSame('Driver', $employee->position);
         $this->assertSame('2026-11-01', $employee->join_date->toDateString());
         $this->assertSame('EMP-0503', $employee->nik);
-        $this->assertSame('budi@mandau.id', $employee->email);     // an empty field is filled
+        $this->assertSame('budi@mandau.id', $employee->email);     // the company email follows the account
     }
 }

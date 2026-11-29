@@ -84,9 +84,9 @@
             <input type="date" name="end_contract_date" class="form-control" value="{{ $v('end_contract_date') }}">
           </div>
           <div class="col-md-6">
-            <label class="form-label">Email</label>
-            <input type="email" name="email" class="form-control" value="{{ $v('email') }}" maxlength="255">
-            <div class="form-text">Email perusahaan nantinya diisi IT saat membuatkan akun.</div>
+            <label class="form-label">Email perusahaan</label>
+            <input type="text" class="form-control" value="{{ $e->email ?: '' }}" placeholder="Diisi IT saat membuatkan akun" disabled>
+            <div class="form-text">Dibuat dan diatur IT, tidak diisi HRD.</div>
           </div>
           <div class="col-md-6">
             <label class="form-label">No. HP</label>
