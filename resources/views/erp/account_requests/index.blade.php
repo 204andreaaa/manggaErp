@@ -53,7 +53,7 @@
           @forelse($requests as $r)
             <tr>
               <td><small>{{ $r->created_at->format('d M Y H:i') }}</small></td>
-              <td><span class="badge bg-label-{{ $r->type === 'deactivate' ? 'danger' : 'primary' }}">{{ AccountRequest::TYPE_LABELS[$r->type] ?? $r->type }}</span></td>
+              <td><span class="badge bg-label-{{ ['deactivate' => 'danger', 'reactivate' => 'success'][$r->type] ?? 'primary' }}">{{ AccountRequest::TYPE_LABELS[$r->type] ?? $r->type }}</span></td>
               <td>
                 <div class="fw-semibold">{{ $r->employee?->name ?? '-' }}</div>
                 <small class="text-muted">{{ $r->employee?->nik }}</small>

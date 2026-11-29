@@ -96,6 +96,16 @@
       @if($canRequestAccount)
         <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#accountRequestModal"><i class="bx bx-key me-1"></i>Ajukan Akun ke IT</button>
       @endif
+      @if($canRehire)
+        <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#rehireModal"><i class="bx bx-revision me-1"></i>Aktifkan Kembali</button>
+      @endif
+      @if($canReactivate)
+        <form method="POST" action="{{ route('erp.hr.employees.reactivate-account', $e) }}" class="d-inline"
+              onsubmit="return confirm('Ajukan ke IT agar akun {{ $e->user?->username }} diaktifkan kembali?')">
+          @csrf
+          <button type="submit" class="btn btn-sm btn-success"><i class="bx bx-key me-1"></i>Ajukan Aktifkan Akun</button>
+        </form>
+      @endif
       @if($canExit)
         <button type="button" class="btn btn-sm btn-label-danger" data-bs-toggle="modal" data-bs-target="#exitModal"><i class="bx bx-log-out me-1"></i>Resign / Keluar</button>
       @endif
@@ -223,6 +233,20 @@
                   </form>
                   @error('file')<div class="small text-danger mt-1">{{ $message }}</div>@enderror
                 @endif
+              @endif
+              @if($e->employmentPeriods->isNotEmpty())
+                <h6 class="hr-section-title mt-4"><span class="avatar avatar-sm"><span class="avatar-initial rounded bg-label-secondary"><i class="bx bx-history"></i></span></span>Riwayat Masa Kerja</h6>
+                <ul class="hr-info-list" id="employee-periods">
+                  @foreach($e->employmentPeriods as $period)
+                    <li>
+                      <div class="min-w-0">
+                        <div class="hr-info-label">{{ $period->join_date?->format('d M Y') ?? '?' }} – {{ $period->exit_date?->format('d M Y') ?? '?' }}</div>
+                        <div class="hr-info-value">{{ $period->position ?? '-' }} · {{ $period->department ?? '-' }}</div>
+                        <div class="small text-muted">{{ \App\Models\Employee::STATUS_LABELS[$period->exit_status] ?? $period->exit_status }}{{ $period->exit_reason ? ' · '.$period->exit_reason : '' }}</div>
+                      </div>
+                    </li>
+                  @endforeach
+                </ul>
               @endif
               @if($accountRequests->isNotEmpty())
                 <h6 class="hr-section-title mt-4"><span class="avatar avatar-sm"><span class="avatar-initial rounded bg-label-success"><i class="bx bx-key"></i></span></span>Pengajuan Akun ke IT</h6>
@@ -468,6 +492,65 @@
     </div>
   </div>
 </div>
+
+@if($canRehire)
+<div class="modal fade" id="rehireModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form method="POST" action="{{ route('erp.hr.employees.rehire', $e) }}" class="modal-content">
+      @csrf
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bx bx-revision me-1 text-success"></i>Aktifkan Kembali</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">Data lama {{ $e->name }} (NIK, dokumen, riwayat) dipakai lagi. Masa kerja sebelumnya ({{ $e->join_date?->format('d M Y') ?? '?' }} – {{ $e->exit_date?->format('d M Y') ?? '?' }}) disimpan di Riwayat Masa Kerja.</p>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Mulai kerja lagi <span class="text-danger">*</span></label>
+            <input type="date" name="join_date" class="form-control" value="{{ now()->format('Y-m-d') }}" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Status kepegawaian <span class="text-danger">*</span></label>
+            <select name="employment_status" class="form-select" required>
+              @foreach(['permanent' => 'Tetap', 'contract' => 'Kontrak', 'probation' => 'Probation', 'internship' => 'Magang', 'freelance' => 'Freelance'] as $key => $label)
+                <option value="{{ $key }}" @selected($e->employment_status === $key)>{{ $label }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Departemen <span class="text-danger">*</span></label>
+            <select name="department" class="form-select" required>
+              <option value="">- Pilih -</option>
+              @foreach($departments as $d)
+                <option value="{{ $d }}" @selected($e->department === $d)>{{ $d }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Jabatan <span class="text-danger">*</span></label>
+            <input type="text" name="position" class="form-control" value="{{ $e->position }}" maxlength="100" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Akhir kontrak</label>
+            <input type="date" name="end_contract_date" class="form-control">
+          </div>
+        </div>
+        <div class="form-check mt-3">
+          <input class="form-check-input" type="checkbox" name="request_account" value="1" id="rehire_request_account">
+          <label class="form-check-label fw-semibold" for="rehire_request_account">
+            {{ $e->user ? 'Ajukan ke IT agar akun lama ('.$e->user->username.') diaktifkan kembali' : 'Ajukan akun login & email perusahaan ke IT' }}
+          </label>
+        </div>
+        <textarea name="account_notes" class="form-control mt-2" rows="2" maxlength="2000" placeholder="Catatan untuk IT (opsional)"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-success">Aktifkan Kembali</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
 
 @if($canExit)
 <div class="modal fade" id="exitModal" tabindex="-1" aria-hidden="true">

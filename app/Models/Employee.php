@@ -156,6 +156,11 @@ class Employee extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function employmentPeriods()
+    {
+        return $this->hasMany(EmployeeEmploymentPeriod::class)->latest('join_date');
+    }
+
     public function documents()
     {
         return $this->hasMany(EmployeeDocument::class)->latest('id');

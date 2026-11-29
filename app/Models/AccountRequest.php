@@ -21,7 +21,7 @@ class AccountRequest extends Model
 
     public const STATUS_LABELS = ['pending' => 'Menunggu IT', 'done' => 'Selesai', 'rejected' => 'Ditolak'];
     public const STATUS_COLORS = ['pending' => 'warning', 'done' => 'success', 'rejected' => 'danger'];
-    public const TYPE_LABELS = ['create' => 'Buat Akun & Email', 'deactivate' => 'Nonaktifkan Akun (Keluar)'];
+    public const TYPE_LABELS = ['create' => 'Buat Akun & Email', 'deactivate' => 'Nonaktifkan Akun (Keluar)', 'reactivate' => 'Aktifkan Kembali Akun'];
 
     public function employee()
     {

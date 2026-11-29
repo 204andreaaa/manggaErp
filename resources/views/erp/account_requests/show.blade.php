@@ -65,6 +65,31 @@
             @if($r->reject_reason)<p class="mb-0 text-danger">Alasan ditolak: {{ $r->reject_reason }}</p>@endif
           </div>
         </div>
+      @elseif($r->type === 'reactivate')
+        <form method="POST" action="{{ route('erp.account-requests.complete', $r) }}" class="card shadow-sm border-0 mb-4" autocomplete="off">
+          @csrf
+          <div class="card-header"><h6 class="mb-0 fw-bold"><i class="bx bx-revision me-1 text-success"></i>Aktifkan Kembali Akun</h6></div>
+          <div class="card-body">
+            <p class="mb-2">Akun lama <strong>{{ $e->user?->username ?? '-' }}</strong> akan aktif lagi dengan role dan akses perusahaan seperti sebelumnya. Bila email lamanya sudah ditutup, buat ulang atau ganti dengan email baru.</p>
+            <div class="row g-3">
+              <div class="col-md-12">
+                <label class="form-label">Email perusahaan <span class="text-danger">*</span></label>
+                <input type="email" name="email" class="form-control" value="{{ old('email', $e->user?->email) }}" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Password baru</label>
+                <input type="password" name="password" class="form-control" minlength="6" autocomplete="new-password" placeholder="Kosongkan bila tetap">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Ulangi password baru</label>
+                <input type="password" name="password_confirmation" class="form-control" minlength="6" autocomplete="new-password">
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end">
+            <button type="submit" class="btn btn-success"><i class="bx bx-check me-1"></i>Aktifkan & Selesaikan</button>
+          </div>
+        </form>
       @elseif($r->type === 'deactivate')
         <form method="POST" action="{{ route('erp.account-requests.complete', $r) }}" class="card shadow-sm border-0 mb-4"
               onsubmit="return confirm('Nonaktifkan akun {{ $e->user?->username }}? Akun langsung tidak bisa login.')">
@@ -79,7 +104,7 @@
           </div>
         </form>
       @endif
-      @if($r->isPending() && $r->type === 'deactivate')
+      @if($r->isPending() && in_array($r->type, ['deactivate', 'reactivate'], true))
         <form method="POST" action="{{ route('erp.account-requests.reject', $r) }}" class="card shadow-sm border-0">
           @csrf
           <div class="card-body">

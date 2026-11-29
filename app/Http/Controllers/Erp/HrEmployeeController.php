@@ -93,7 +93,10 @@ class HrEmployeeController extends Controller
             && AccountRequestController::cannotRequestFor($employee) === null;
         $canExit = AccountRequest::canRequest($viewer) && AccountRequestController::cannotExit($employee) === null;
         $canDelete = $viewer->hasPermission('employees.delete') && $employee->status === 'active' && ! $employee->user_id;
-        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount', 'canExit', 'canDelete'));
+        $canRehire = AccountRequest::canRequest($viewer) && $employee->status !== 'active';
+        $canReactivate = AccountRequest::canRequest($viewer) && AccountRequestController::cannotReactivate($employee) === null;
+        $departments = \App\Models\Department::where('status', 'active')->orderBy('name')->pluck('name');
+        return view('erp.hr.show', compact('employee', 'tabs', 'requestForms', 'kasbons', 'standaloneDeclarations', 'advances', 'activity', 'accountRequests', 'canRequestAccount', 'canExit', 'canDelete', 'canRehire', 'canReactivate', 'departments'));
     }
 
     public function create()

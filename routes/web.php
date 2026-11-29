@@ -240,6 +240,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'update'])->name('employees.update');
             Route::post('employees/{employee}/account-request', [\App\Http\Controllers\Erp\AccountRequestController::class, 'store'])->name('employees.account-request');
             Route::post('employees/{employee}/exit', [\App\Http\Controllers\Erp\AccountRequestController::class, 'exit'])->name('employees.exit');
+            Route::post('employees/{employee}/rehire', [\App\Http\Controllers\Erp\AccountRequestController::class, 'rehire'])->name('employees.rehire');
+            Route::post('employees/{employee}/reactivate-account', [\App\Http\Controllers\Erp\AccountRequestController::class, 'requestReactivate'])->name('employees.reactivate-account');
             Route::delete('employees/{employee}', [\App\Http\Controllers\Erp\HrEmployeeController::class, 'destroy'])->name('employees.destroy');
             Route::post('employees/{employee}/documents', [\App\Http\Controllers\Erp\EmployeeDocumentController::class, 'store'])->name('employees.documents.store');
             Route::get('employees/{employee}/documents/{document}', [\App\Http\Controllers\Erp\EmployeeDocumentController::class, 'show'])->name('employees.documents.show');

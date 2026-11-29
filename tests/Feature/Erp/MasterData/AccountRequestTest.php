@@ -204,6 +204,68 @@ class AccountRequestTest extends ErpTestCase
         $this->assertTrue(Notification::where('user_id', $this->hrd->id)->where('body', 'like', '%Masih kontrak%')->exists());
     }
 
+    public function test_hrd_takes_back_someone_who_left_and_it_switches_the_old_account_on(): void
+    {
+        $account = $this->makeUser('general_affair', [], ['username' => 'budi', 'email' => 'budi@mandau.id', 'status' => 'inactive']);
+        $employee = $this->employee(['user_id' => $account->id, 'status' => 'resigned', 'join_date' => '2024-01-02',
+            'exit_date' => '2025-06-30', 'exit_reason' => 'Pindah kerja', 'employment_status' => 'contract']);
+
+        $this->actingInProject($this->hrd)->get(route('erp.hr.employees.show', $employee))->assertOk()
+            ->assertSee('Aktifkan Kembali')->assertDontSee('Resign / Keluar');
+
+        $this->post(route('erp.hr.employees.rehire', $employee), [
+            'join_date' => '2026-12-01', 'employment_status' => 'permanent', 'department' => 'General Affair', 'position' => 'Koordinator Driver',
+            'request_account' => 1, 'account_notes' => 'balik lagi',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($m) => str_contains($m, 'akun lama'));
+
+        // same record, active again; the old period is kept
+        $employee->refresh();
+        $this->assertSame('active', $employee->status);
+        $this->assertSame('2026-12-01', $employee->join_date->toDateString());
+        $this->assertNull($employee->exit_date);
+        $this->assertSame('Koordinator Driver', $employee->position);
+        $period = $employee->employmentPeriods()->firstOrFail();
+        $this->assertSame('2024-01-02', $period->join_date->toDateString());
+        $this->assertSame('2025-06-30', $period->exit_date->toDateString());
+        $this->assertSame('resigned', $period->exit_status);
+        $this->assertSame('Driver', $period->position);
+        $this->assertSame('inactive', $account->fresh()->status);   // the account waits for IT
+
+        $this->get(route('erp.hr.employees.show', $employee))->assertOk()
+            ->assertSee('Riwayat Masa Kerja')->assertSee('02 Jan 2024')->assertDontSee('Ajukan Aktifkan Akun');
+
+        $request = AccountRequest::where('type', 'reactivate')->firstOrFail();
+        $this->assertTrue(Notification::where('user_id', $this->it->id)->where('title', 'Pengajuan aktifkan akun')->exists());
+
+        $this->actingInProject($this->it)->get(route('erp.account-requests.show', $request))->assertOk()->assertSee('value="budi@mandau.id"', false);
+        $this->post(route('erp.account-requests.complete', $request), [
+            'email' => 'budi.baru@mandau.id', 'password' => 'baru1234', 'password_confirmation' => 'baru1234',
+        ])->assertSessionHasNoErrors();
+
+        $account->refresh();
+        $this->assertSame('active', $account->status);
+        $this->assertSame('budi.baru@mandau.id', $account->email);
+        $this->assertTrue(Hash::check('baru1234', $account->password));
+        $this->assertSame('budi.baru@mandau.id', $employee->fresh()->email);
+        $this->assertTrue(Notification::where('user_id', $this->hrd->id)->where('title', 'Akun sudah diaktifkan kembali')->exists());
+    }
+
+    public function test_rehire_without_an_old_account_can_ask_for_a_new_one_and_needs_hrd(): void
+    {
+        $employee = $this->employee(['status' => 'terminated', 'exit_date' => '2025-01-31']);
+        $payload = ['join_date' => '2026-12-01', 'employment_status' => 'contract', 'department' => 'General Affair', 'position' => 'Driver'];
+
+        $this->actingInProject($this->makeUser('staff'))->post(route('erp.hr.employees.rehire', $employee), $payload)->assertForbidden();
+
+        $this->actingInProject($this->hrd)->post(route('erp.hr.employees.rehire', $employee), $payload + ['request_account' => 1])->assertSessionHasNoErrors();
+        $this->assertSame('active', $employee->fresh()->status);
+        $this->assertSame('create', AccountRequest::firstOrFail()->type);
+
+        // already active: nothing to take back
+        $this->post(route('erp.hr.employees.rehire', $employee), $payload)->assertSessionHas('error');
+        $this->assertSame(1, $employee->employmentPeriods()->count());
+    }
+
     public function test_the_menu_shows_the_waiting_count_to_it_only(): void
     {
         AccountRequest::create(['employee_id' => $this->employee()->id, 'requested_by' => $this->hrd->id]);

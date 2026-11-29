@@ -53,6 +53,105 @@ class AccountRequestController extends Controller
         return null;
     }
 
+    /** Why the old (inactive) account of an active employee cannot be asked back, or null. */
+    public static function cannotReactivate(Employee $employee): ?string
+    {
+        if ($employee->status !== 'active') {
+            return 'Karyawan ini belum aktif.';
+        }
+        if (! $employee->user || $employee->user->status === 'active') {
+            return 'Karyawan ini tidak punya akun nonaktif.';
+        }
+        if (AccountRequest::where('employee_id', $employee->id)->where('type', 'reactivate')->where('status', 'pending')->exists()) {
+            return 'Pengajuan aktifkan akun masih menunggu IT.';
+        }
+
+        return null;
+    }
+
+    /**
+     * HRD takes back someone who left: the finished period is kept in the work history and
+     * the same employee record (NIK, documents, history) becomes active again. HRD can ask IT
+     * at once for the login account: the old one switched back on, or a new one.
+     */
+    public function rehire(Request $request, Employee $employee)
+    {
+        $me = $request->user();
+        abort_unless(AccountRequest::canRequest($me), 403);
+        if ($employee->status === 'active') {
+            return back()->with('error', 'Karyawan ini masih aktif.');
+        }
+
+        $data = $request->validate([
+            'join_date' => ['required', 'date'],
+            'employment_status' => ['required', Rule::in(['permanent', 'contract', 'internship', 'freelance', 'probation'])],
+            'end_contract_date' => ['nullable', 'date', 'after_or_equal:join_date'],
+            'department' => ['required', 'string', Rule::exists('master.departments', 'name')->where('status', 'active')],
+            'position' => ['required', 'string', 'max:100'],
+            'request_account' => ['nullable', 'boolean'],
+            'account_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        DB::connection('master')->transaction(function () use ($employee, $data, $me) {
+            \App\Models\EmployeeEmploymentPeriod::create([
+                'employee_id' => $employee->id, 'join_date' => $employee->join_date, 'exit_date' => $employee->exit_date,
+                'exit_status' => $employee->status, 'exit_reason' => $employee->exit_reason,
+                'position' => $employee->position, 'department' => $employee->department,
+                'employment_status' => $employee->employment_status, 'recorded_by' => $me->id,
+            ]);
+            $employee->update([
+                'status' => 'active', 'exit_date' => null, 'exit_reason' => null,
+                'join_date' => $data['join_date'], 'end_contract_date' => $data['end_contract_date'] ?? null,
+                'employment_status' => $data['employment_status'],
+                'department' => $data['department'], 'position' => $data['position'],
+            ]);
+        });
+
+        $message = $employee->name.' aktif kembali per '.\Illuminate\Support\Carbon::parse($data['join_date'])->format('d M Y').'.';
+        if (! empty($data['request_account'])) {
+            $employee->refresh();
+            if ($employee->user_id && self::cannotReactivate($employee) === null) {
+                self::submitReactivate($employee, $me, $data['account_notes'] ?? null);
+                $message .= ' Pengajuan aktifkan akun lama sudah dikirim ke IT.';
+            } elseif (! $employee->user_id && self::cannotRequestFor($employee) === null) {
+                self::submit($employee, $me, $data['account_notes'] ?? null);
+                $message .= ' Pengajuan akun login & email perusahaan sudah dikirim ke IT.';
+            }
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /** HRD asks IT to switch the employee's old account back on (button on the employee page). */
+    public function requestReactivate(Request $request, Employee $employee)
+    {
+        abort_unless(AccountRequest::canRequest($request->user()), 403);
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:2000']]);
+
+        if ($error = self::cannotReactivate($employee)) {
+            return back()->with('error', $error);
+        }
+        self::submitReactivate($employee, $request->user(), $data['notes'] ?? null);
+
+        return back()->with('success', 'Pengajuan aktifkan akun '.$employee->user->username.' sudah dikirim ke IT.');
+    }
+
+    public static function submitReactivate(Employee $employee, User $requester, ?string $notes): AccountRequest
+    {
+        $accountRequest = AccountRequest::create([
+            'employee_id' => $employee->id, 'type' => 'reactivate', 'status' => 'pending',
+            'notes' => $notes, 'requested_by' => $requester->id,
+        ]);
+
+        NotificationHelper::notifyAdmins(
+            'account_request', 'Pengajuan aktifkan akun',
+            $requester->name.' mengajukan agar akun '.$employee->user->username.' ('.$employee->name.') diaktifkan kembali.',
+            route('erp.account-requests.show', $accountRequest), 'account_request', $accountRequest->id
+        );
+
+        return $accountRequest;
+    }
+
     /** Why HRD cannot mark this employee as leaving, or null when it can. */
     public static function cannotExit(Employee $employee): ?string
     {
@@ -181,6 +280,9 @@ class AccountRequestController extends Controller
         if ($accountRequest->type === 'deactivate') {
             return $this->completeExit($accountRequest, $me);
         }
+        if ($accountRequest->type === 'reactivate') {
+            return $this->completeReactivate($request, $accountRequest, $me);
+        }
 
         $employee = $accountRequest->employee;
         if ($employee->status !== 'active') {
@@ -241,6 +343,42 @@ class AccountRequestController extends Controller
 
         return redirect()->route('erp.account-requests.index')
             ->with('success', 'Akun '.$user->username.' dibuat dan tersambung ke karyawan '.$employee->name.'. Sampaikan password ke karyawan secara langsung.');
+    }
+
+    /** IT switches the old account back on, with a new company email or password when needed. */
+    private function completeReactivate(Request $request, AccountRequest $accountRequest, User $me)
+    {
+        $employee = $accountRequest->employee;
+        $user = $employee->user;
+        if (! $user || $employee->status !== 'active') {
+            return back()->with('error', 'Karyawan ini tidak aktif atau tidak punya akun.');
+        }
+
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:190', Rule::unique('master.users', 'email')->ignore($user->id)],
+            'password' => ['nullable', 'confirmed', 'min:6'],
+        ]);
+
+        DB::connection('master')->transaction(function () use ($data, $user, $employee, $accountRequest, $me) {
+            $user->update(array_filter([
+                'status' => 'active',
+                'email' => $data['email'],
+                'password' => filled($data['password'] ?? null) ? Hash::make($data['password']) : null,
+            ]));
+            $employee->update(['email' => $data['email']]);
+            $accountRequest->update(['status' => 'done', 'user_id' => $user->id, 'processed_by' => $me->id, 'processed_at' => now()]);
+        });
+
+        if ($accountRequest->requested_by) {
+            NotificationHelper::send(
+                $accountRequest->requested_by, 'account_request_done', 'Akun sudah diaktifkan kembali',
+                'Akun '.$employee->name.' sudah aktif lagi (username: '.$user->username.', email: '.$data['email'].').',
+                route('erp.hr.employees.show', $employee), 'account_request', $accountRequest->id
+            );
+        }
+
+        return redirect()->route('erp.account-requests.index')
+            ->with('success', 'Akun '.$user->username.' aktif kembali.'.(filled($data['password'] ?? null) ? ' Sampaikan password baru ke karyawan secara langsung.' : ''));
     }
 
     /** IT deactivates the account; the employee then gets HRD's exit status and date. */
