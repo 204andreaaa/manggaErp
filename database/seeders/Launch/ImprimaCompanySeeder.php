@@ -37,9 +37,16 @@ class ImprimaCompanySeeder extends Seeder
     {
         $existing = Project::on('master')->where('db_name', self::DB_NAME)->first();
         if ($existing) {
-            $this->command?->info('Imprima sudah ada (id '.$existing->id.'), database tidak dibuat ulang.');
             if (blank($existing->legal_name)) {
                 $existing->update(['legal_name' => 'PT Intertel Media Prima']);
+            }
+            // an earlier run may have stopped before the database was made
+            if ($this->tenantIsReady($existing)) {
+                $this->command?->info('Imprima sudah ada (id '.$existing->id.'), database tidak dibuat ulang.');
+            } else {
+                $this->command?->warn('Imprima sudah tercatat tetapi databasenya belum siap; dibuat sekarang.');
+                ErpProjectProvisioner::provision($existing);
+                config(['database.default' => 'master']);
             }
 
             return $existing;
@@ -58,11 +65,30 @@ class ImprimaCompanySeeder extends Seeder
             'is_active' => true,
         ]);
 
-        ErpProjectProvisioner::provision($project);
+        try {
+            ErpProjectProvisioner::provision($project);
+        } catch (\Throwable $e) {
+            // no half-made company left behind: the next run starts clean
+            config(['database.default' => 'master']);
+            $project->delete();
+            throw $e;
+        }
         config(['database.default' => 'master']);
         $this->command?->info('Perusahaan Imprima dan database '.self::DB_NAME.' dibuat.');
 
         return $project;
+    }
+
+    /** The tenant database exists and has run its migrations. */
+    private function tenantIsReady(Project $project): bool
+    {
+        try {
+            return \Illuminate\Support\Facades\DB::connection('master')->table('information_schema.tables')
+                ->where('table_schema', $project->db_name)->where('table_name', 'migrations')->exists()
+                && \Illuminate\Support\Facades\DB::connection('master')->table($project->db_name.'.migrations')->count() > 0;
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     private function grantAccess(Project $project): void
