@@ -5,11 +5,18 @@
             <form action="{{ route('erp.projects.update', $p->id) }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
+                <input type="hidden" name="_edit_project" value="{{ $p->id }}">
                 <div class="modal-header">
                     <h5 class="modal-title">Edit Perusahaan: {{ $p->name }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
+                    @if($errors->any() && (string) old('_edit_project') === (string) $p->id)
+                        <div class="alert alert-danger py-2 project-edit-errors">
+                            <div class="fw-semibold mb-1">Belum tersimpan:</div>
+                            <ul class="mb-0">@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul>
+                        </div>
+                    @endif
                     <div class="row g-3">
                         <div class="col-md-8">
                             <label class="form-label">Nama Tampilan</label>

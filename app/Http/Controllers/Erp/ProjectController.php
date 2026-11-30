@@ -72,6 +72,12 @@ class ProjectController extends Controller
             'tax_number' => 'nullable|string|max:100',
             'logo' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:2048',
             'remove_logo' => 'nullable|boolean',
+        ], [
+            'logo.image' => 'Logo harus berupa gambar PNG, JPG atau WEBP.',
+            'logo.mimes' => 'Logo harus berupa gambar PNG, JPG atau WEBP (SVG belum didukung).',
+            'logo.max' => 'Ukuran logo maksimal 2 MB.',
+            'logo.uploaded' => 'Logo gagal diunggah. Biasanya karena file terlalu besar; maksimal 2 MB.',
+            'email.email' => 'Format email perusahaan tidak valid.',
         ]);
 
         if ($request->hasFile('logo')) {

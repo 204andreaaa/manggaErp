@@ -466,6 +466,12 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
+    @if($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+            <strong>Perubahan belum tersimpan.</strong> {{ $errors->first() }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
 
     <div class="projects-grid">
         @foreach($projects as $p)
@@ -609,5 +615,14 @@
             </div>
         </div>
     </div>
+@endif
+@if($errors->any() && old('_edit_project'))
+<script>
+    // a rejected edit (e.g. a logo that is too big) opens its dialog again with the reason
+    window.addEventListener('load', function () {
+        var el = document.getElementById('modalEditProject{{ (int) old('_edit_project') }}');
+        if (el && window.bootstrap) { new bootstrap.Modal(el).show(); }
+    });
+</script>
 @endif
 @endsection

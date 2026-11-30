@@ -82,6 +82,27 @@ class TenantIdentityTest extends PurchaseOrderTestCase
             ->assertSee('sneat/assets/vendor/js/bootstrap.js', false);
     }
 
+    public function test_a_rejected_logo_says_why_and_reopens_the_dialog(): void
+    {
+        $admin = $this->makeUser('superadmin');
+        $from = route('projects.switch', ['select' => 1]);
+
+        $this->actingInProject($admin)->from($from)->put(route('erp.projects.update', $this->project), [
+            'name' => 'Imprima', 'is_active' => 1, '_edit_project' => $this->project->id,
+            'logo' => UploadedFile::fake()->create('logo.svg', 10, 'image/svg+xml'),
+        ])->assertRedirect($from)->assertSessionHasErrors('logo');
+
+        $this->get($from)->assertOk()
+            ->assertSee('Perubahan belum tersimpan.')
+            ->assertSee('Logo harus berupa gambar PNG, JPG atau WEBP')
+            ->assertSee("getElementById('modalEditProject".$this->project->id."')", false);
+
+        $this->from($from)->put(route('erp.projects.update', $this->project), [
+            'name' => 'Imprima', 'is_active' => 1, 'logo' => UploadedFile::fake()->image('big.png')->size(3000),
+        ])->assertSessionHasErrors(['logo' => 'Ukuran logo maksimal 2 MB.']);
+        $this->assertNull($this->project->fresh()->logo_path);
+    }
+
     public function test_only_the_superadmin_changes_the_pt_identity(): void
     {
         $this->actingInProject($this->makeUser('admin'))->put(route('erp.projects.update', $this->project), [
