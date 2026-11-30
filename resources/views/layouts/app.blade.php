@@ -15,5 +15,9 @@
 </head>
 <body>
     @yield('content')
+
+    {{-- Bootstrap JS: the company page opens its edit / delete / add dialogs with data-bs-toggle --}}
+    <script src="{{ asset('sneat/assets/vendor/libs/popper/popper.js') }}"></script>
+    <script src="{{ asset('sneat/assets/vendor/js/bootstrap.js') }}"></script>
 </body>
 </html>

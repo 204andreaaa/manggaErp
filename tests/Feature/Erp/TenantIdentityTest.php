@@ -74,6 +74,14 @@ class TenantIdentityTest extends PurchaseOrderTestCase
         $this->actingInProject($this->makeUser('superadmin'))->get(route('erp.request-form.index'))->assertOk()->assertSee($url);
     }
 
+    public function test_the_company_page_loads_bootstrap_so_its_dialogs_open(): void
+    {
+        $this->actingInProject($this->makeUser('superadmin'))->get(route('projects.switch', ['select' => 1]))->assertOk()
+            ->assertSee('data-bs-target="#modalEditProject'.$this->project->id.'"', false)
+            ->assertSee('id="modalEditProject'.$this->project->id.'"', false)
+            ->assertSee('sneat/assets/vendor/js/bootstrap.js', false);
+    }
+
     public function test_only_the_superadmin_changes_the_pt_identity(): void
     {
         $this->actingInProject($this->makeUser('admin'))->put(route('erp.projects.update', $this->project), [
