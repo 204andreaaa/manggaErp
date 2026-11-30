@@ -103,6 +103,24 @@ class TenantIdentityTest extends PurchaseOrderTestCase
         $this->assertNull($this->project->fresh()->logo_path);
     }
 
+    public function test_the_superadmin_edits_a_company_right_after_login_before_opening_one(): void
+    {
+        // no project_id in the session yet: the company page is the first page after login
+        $from = route('projects.switch');
+        $this->actingAs($this->makeUser('superadmin'))->from($from)->put(route('erp.projects.update', $this->project), [
+            'name' => 'Imprima', 'is_active' => 1, 'legal_name' => 'PT Intertel Media Prima',
+            'logo' => UploadedFile::fake()->image('logo.png', 200, 80),
+        ])->assertRedirect($from)->assertSessionHas('success');
+
+        $project = $this->project->fresh();
+        $this->assertSame('PT Intertel Media Prima', $project->legal_name);
+        $this->assertNotNull($project->logoUrl());
+        @unlink(public_path($project->logo_path));
+
+        // other ERP pages still need a company first
+        $this->get(route('erp.request-form.index'))->assertRedirect(route('projects.switch'));
+    }
+
     public function test_only_the_superadmin_changes_the_pt_identity(): void
     {
         $this->actingInProject($this->makeUser('admin'))->put(route('erp.projects.update', $this->project), [

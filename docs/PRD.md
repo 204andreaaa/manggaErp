@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.12 |
+| **Versi PRD** | 1.13 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -100,7 +100,7 @@ Hak akses default per role ada di [§12.3](#123-hak-akses-default-per-role).
 - **Satu tenant = satu PT** (Mandau, Imprima). Di kode dan database tenant disebut *project* (tabel `projects`); di layar disebut **Perusahaan** supaya tidak tertukar dengan Project (Sub Project) di modul budget.
 - **Database master** (`master`): users, roles, role_user, projects, project_user, employees, departments, notifications, custom_reports, activity_logs, companies (tidak dipakai lagi).
 - **Database tenant** (`tenant`, satu per project): seluruh data operasional (RF, PR, PO, GR, stok, PA, budget, kasbon, master produk/supplier/gudang, ADVEXNPJ).
-- Setelah login user memilih perusahaan (halaman "MANGGA ERP"). `project_id` disimpan di session. Di halaman ini superadmin punya tombol tambah (+), edit dan hapus perusahaan yang membuka dialog. Logo perusahaan: PNG/JPG/WEBP maks 2 MB (SVG belum didukung); bila simpan ditolak (mis. logo terlalu besar), alasannya tampil di halaman dan di dialog edit yang terbuka lagi.
+- Setelah login user memilih perusahaan (halaman "MANGGA ERP"). `project_id` disimpan di session. Di halaman ini superadmin punya tombol tambah (+), edit dan hapus perusahaan yang membuka dialog; ketiganya jalan walaupun belum ada perusahaan yang dibuka di session (halaman ERP lain tetap minta pilih perusahaan dulu). Logo perusahaan: PNG/JPG/WEBP maks 2 MB (SVG belum didukung); bila simpan ditolak (mis. logo terlalu besar), alasannya tampil di halaman dan di dialog edit yang terbuka lagi.
 - **Pindah perusahaan:** navbar selalu menampilkan badge perusahaan yang sedang dibuka. Bila user punya akses ke lebih dari satu perusahaan (superadmin: semua yang aktif), badge itu berisi daftar untuk langsung pindah plus link "Lihat semua perusahaan", dan menu user punya item **Ganti Perusahaan**. Pindah perusahaan membuka Dashboard perusahaan tujuan. Middleware `SetTenantConnection` mengarahkan koneksi `tenant` ke database project itu di setiap request.
 - User non-superadmin hanya bisa masuk ke project yang terhubung lewat `project_user`.
 - Akibatnya: data karyawan dan user sama di semua perusahaan, tetapi RF, PO, budget, master produk, supplier, gudang, invoice, kendaraan dan ADVEXNPJ **berbeda per perusahaan**.
@@ -839,6 +839,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-11-30 | 1.13 | Perbaikan: tambah / edit / hapus perusahaan dari halaman pilih perusahaan langsung setelah login tidak tersimpan dan tanpa pesan, karena middleware perusahaan mengalihkan semua halaman ERP ke halaman pilih perusahaan selama belum ada perusahaan yang dibuka. Ketiga aksi itu sekarang dikecualikan. |
 | 2026-11-30 | 1.12 | Perbaikan: edit perusahaan yang ditolak validasi (mis. logo SVG atau lebih dari 2 MB) sebelumnya tidak menampilkan apa pun sehingga tampak "tidak berubah"; sekarang alasannya tampil dalam bahasa Indonesia di halaman pilih perusahaan dan halaman Perusahaan (Tenant), dan dialog edit terbuka lagi. |
 | 2026-11-30 | 1.11 | Perbaikan: tombol tambah (+), edit dan hapus perusahaan di halaman pilih perusahaan tidak membuka apa pun karena halaman itu tidak memuat JavaScript Bootstrap; sekarang dimuat. |
 | 2026-11-29 | 1.10 | `ImprimaCompanySeeder` tidak meninggalkan perusahaan setengah jadi: bila database gagal dibuat, data perusahaannya dibatalkan; bila perusahaan sudah tercatat tanpa database, database dibuat saat seeder dijalankan lagi. Langkah deploy mencatat hak MySQL yang dibutuhkan untuk database perusahaan baru. |

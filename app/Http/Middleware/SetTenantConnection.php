@@ -20,8 +20,11 @@ class SetTenantConnection
             $projectId = $request->session()->get('project_id');
 
             if (!$projectId) {
-                // Jangan redirect jika sedang berada di halaman pemilihan project
-                if ($request->routeIs('projects.switch') || $request->routeIs('projects.switch.process')) {
+                // Jangan redirect jika sedang berada di halaman pemilihan project, atau
+                // menambah / mengubah / menghapus perusahaan dari halaman itu (hanya
+                // memakai database master, superadmin dicek di controller)
+                if ($request->routeIs('projects.switch') || $request->routeIs('projects.switch.process')
+                    || $request->routeIs('erp.projects.store', 'erp.projects.update', 'erp.projects.destroy')) {
                     return $next($request);
                 }
                 return redirect()->route('projects.switch');
