@@ -349,7 +349,7 @@ if ($isGA || $isLogistik) {
             {{-- System & Security --}}
             @if($isSuperAdmin)
             <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.users.*') || request()->routeIs('erp.account-requests.*') || request()->routeIs('erp.roles.*') || request()->routeIs('erp.projects.*') || request()->routeIs('erp.approval-configs.*') ? 'active' : '' }}" 
+                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.users.*') || request()->routeIs('erp.account-requests.*') || request()->routeIs('erp.activity-logs.*') || request()->routeIs('erp.roles.*') || request()->routeIs('erp.projects.*') || request()->routeIs('erp.approval-configs.*') ? 'active' : '' }}" 
                    href="javascript:void(0)" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
                     <i class="bx bx-slider-alt me-1"></i> System
                 </a>
@@ -365,6 +365,13 @@ if ($isGA || $isLogistik) {
                         <a class="dropdown-item {{ request()->routeIs('erp.account-requests.*') ? 'active' : '' }}" href="{{ $rl('erp.account-requests.index') }}">
                             <i class="bx bx-key me-2"></i> Pengajuan Akun
                             @if($pendingAccountRequests > 0)<span class="badge rounded-pill bg-warning ms-1">{{ $pendingAccountRequests }}</span>@endif
+                        </a>
+                    </li>
+                    @endif
+                    @if($u?->hasRole('superadmin'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.activity-logs.*') ? 'active' : '' }}" href="{{ $rl('erp.activity-logs.index') }}">
+                            <i class="bx bx-history me-2"></i> Log Aktivitas
                         </a>
                     </li>
                     @endif

@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.13 |
+| **Versi PRD** | 1.14 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -24,7 +24,7 @@
 8. [Mesin Approval](#8-mesin-approval)
 9. [Modul Orang dan Organisasi](#9-modul-orang-dan-organisasi) — User, Role, Departemen, Karyawan, ADVEXNPJ, Pengajuan Akun
 10. [Master Data](#10-master-data)
-11. [Fitur pendukung](#11-fitur-pendukung) — Login, Project, Dashboard, Notifikasi, Laporan, Tampilan
+11. [Fitur pendukung](#11-fitur-pendukung) — Login, Project, Dashboard, Notifikasi, Laporan, Tampilan, Log Aktivitas
 12. [Hak akses](#12-hak-akses)
 13. [Data, penomoran, operasional dan pengujian](#13-data-penomoran-operasional-dan-pengujian)
 14. [Changelog](#14-changelog)
@@ -712,6 +712,18 @@ Semua master data di bawah ini **per project**.
 - Mode terang / gelap / otomatis, warna aksen bisa diganti; tersimpan di browser.
 - Halaman error ramah dalam Bahasa Indonesia untuk 403, 404, 405, 419, 429, 500, 503.
 
+### 11.7 Log Aktivitas (audit trail)
+**Tujuan:** jejak siapa mengubah data apa, kapan, di perusahaan mana. **Hanya superadmin** yang bisa melihat (menu User Management / System → Log Aktivitas). Log tidak bisa diubah atau dihapus dari aplikasi.
+
+- **Yang dicatat otomatis:** setiap data **dibuat, diubah, dihapus, dipulihkan** di semua modul, baik data master (user, role, karyawan, perusahaan, pengajuan akun, ...) maupun data tiap perusahaan (RF, PO, GR, PA, kasbon, deklarasi, invoice, budget, supplier, produk, kendaraan, approval, ...). Juga **perubahan role** dan **akses perusahaan** user (daftar lama → baru), serta **login, logout dan gagal login** (gagal login mencatat nama/email yang dicoba, tanpa password).
+- **Isi tiap catatan:** waktu, user (nama tetap tersimpan walau akunnya dihapus), perusahaan yang sedang dibuka, alamat IP, aksi, jenis data + nomor/nama data + ID, dan **perubahan per field** (nilai lama → baru; saat dibuat/dihapus: isi datanya). Field yang tidak berubah tidak dicatat; ubah tanpa perubahan nilai tidak menghasilkan catatan.
+- **Tidak pernah dicatat nilainya:** password, token, password database perusahaan, dan data sensitif HR (gaji, KTP, NPWP, BPJS, rekening, data pribadi) — tertulis "[disembunyikan]".
+- **Tidak dicatat:** membuka/melihat halaman; pekerjaan dari konsol (migrasi, seeder, perintah artisan); perubahan turunan yang ditulis langsung ke database tanpa model (mis. status item RF yang ikut berubah saat PO disimpan, stok, dan status approval lain yang ikut ditutup) — aksi utamanya tetap tercatat.
+- Catatan ditulis setelah transaksi berhasil; aksi yang gagal/dibatalkan tidak meninggalkan catatan. Bila penulisan log gagal, aksinya tetap jalan (kegagalan masuk log teknis).
+- **Halaman:** filter user, perusahaan, jenis data, aksi, rentang tanggal, dan cari (nomor/nama data, user, ID); 50 baris per halaman, terbaru di atas; perubahan per field dibuka dengan klik.
+- **Masa simpan:** 5 tahun (mengikuti batas pemeriksaan pajak); perintah `php artisan activity-logs:prune` (lihat §13.3). Tanpa perintah itu dijalankan, log tidak pernah terhapus.
+- Tabel master `activity_logs` (sudah ada sejak awal tetapi belum pernah dipakai) dilengkapi: user_name, project_id, project_name, entity_label, changes (JSON), ip_address; user yang dihapus tidak lagi ikut menghapus lognya.
+
 ---
 
 ## 12. Hak akses
@@ -738,6 +750,7 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 |---|---|
 | Hapus/unlock RF, cancel/unlock PO, hapus PO Draft, hapus GR Recorded, hapus PA | superadmin |
 | Edit dan submit RF | pembuat RF, admin, superadmin |
+| Melihat Log Aktivitas | superadmin |
 | Kelola perusahaan (tenant) beserta identitas PT/kop surat, dan konfigurasi approval | superadmin (menu Perusahaan (Tenant) hanya tampil untuk superadmin, tidak untuk admin) |
 | Atur tarif pajak default invoice customer | superadmin, admin |
 | Tandai kasbon dibayar, settle kasbon | `advance_requests.pay` |
@@ -813,12 +826,13 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 | `php artisan db:seed --class="Database\Seeders\ErpVehicleSeeder"` | 12 kendaraan contoh (7 Rent, 5 Own; sebagian STNK/pajak/sewa sudah lewat atau hampir habis) plus 2 supplier rental contoh (`SUP-RENT-DEMO1/2`), di database tenant dari `.env`. Aman diulang (dicocokkan lewat plat). Data contoh — untuk lokal/demo |
 | `php artisan db:seed --class="Database\Seeders\Launch\ImprimaCompanySeeder" --force` | Perusahaan kedua **Imprima** (PT Intertel Media Prima) dengan database tenant `imprima_db` di server database yang sama dengan perusahaan pertama (dibuat dan dimigrasi sekali), lalu akses Imprima untuk semua user aktif yang departemennya bukan Project Management (HRD, IT, Procurement, GA, Logistik, Finance, Executive/CEO) plus superadmin. Aman diulang: perusahaan tidak dibuat ulang, akses hanya ditambah; bila pembuatan database gagal, data perusahaannya dibatalkan, dan bila perusahaan sudah tercatat tetapi databasenya belum siap, database dibuat saat dijalankan lagi. **User MySQL aplikasi harus boleh membuat database** `imprima_db` (lihat §13.5). Tim project diberi akses per orang belakangan. Logo dan identitas lengkap diisi lewat Edit perusahaan. |
 | `php artisan db:seed` (DatabaseSeeder) | Data demo: **mengosongkan** budget, produk dan approval config, menimpa permission role. Hanya lokal, **jangan di production** |
+| `php artisan activity-logs:prune` | Pratinjau jumlah log yang lebih tua dari 5 tahun; `--execute` menghapusnya, `--years=N` mengganti masa simpan |
 | `php artisan app:fresh --seed` | Reset total (hanya lokal, **jangan di production**) |
 
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-11-29: **426 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-11-30: **436 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -839,6 +853,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-11-30 | 1.14 | Fitur baru **Log Aktivitas** (hanya superadmin): semua data dibuat/diubah/dihapus di semua modul dan perusahaan, perubahan role dan akses perusahaan, login/logout/gagal login; nilai lama → baru per field; password dan data sensitif HR tidak pernah dicatat. Masa simpan 5 tahun lewat `activity-logs:prune`. Edit item RF kini lewat model agar tercatat (kolom yang disimpan sama). |
 | 2026-11-30 | 1.13 | Perbaikan: tambah / edit / hapus perusahaan dari halaman pilih perusahaan langsung setelah login tidak tersimpan dan tanpa pesan, karena middleware perusahaan mengalihkan semua halaman ERP ke halaman pilih perusahaan selama belum ada perusahaan yang dibuka. Ketiga aksi itu sekarang dikecualikan. |
 | 2026-11-30 | 1.12 | Perbaikan: edit perusahaan yang ditolak validasi (mis. logo SVG atau lebih dari 2 MB) sebelumnya tidak menampilkan apa pun sehingga tampak "tidak berubah"; sekarang alasannya tampil dalam bahasa Indonesia di halaman pilih perusahaan dan halaman Perusahaan (Tenant), dan dialog edit terbuka lagi. |
 | 2026-11-30 | 1.11 | Perbaikan: tombol tambah (+), edit dan hapus perusahaan di halaman pilih perusahaan tidak membuka apa pun karena halaman itu tidak memuat JavaScript Bootstrap; sekarang dimuat. |

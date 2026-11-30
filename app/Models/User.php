@@ -45,6 +45,22 @@ class User extends Authenticatable
         return $this->belongsToMany(Project::class, 'project_user', 'user_id', 'project_id');
     }
 
+    /** Replace the roles and write the change (old → new names) to the activity log. */
+    public function syncRolesLogged(array $roleIds): void
+    {
+        $old = $this->roles()->pluck('name')->all();
+        $this->roles()->sync($roleIds);
+        \App\Support\ActivityLogger::listChanged('roles_changed', $this, $old, $this->roles()->pluck('name')->all());
+    }
+
+    /** Replace (or with $detach false, add to) the company access and log the change. */
+    public function syncProjectsLogged(array $projectIds, bool $detach = true): void
+    {
+        $old = $this->projects()->pluck('projects.name')->all();
+        $detach ? $this->projects()->sync($projectIds) : $this->projects()->syncWithoutDetaching($projectIds);
+        \App\Support\ActivityLogger::listChanged('projects_changed', $this, $old, $this->projects()->pluck('projects.name')->all());
+    }
+
     public function employee()
     {
         return $this->hasOne(Employee::class, 'user_id');

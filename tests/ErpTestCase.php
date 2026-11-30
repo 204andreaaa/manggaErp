@@ -71,8 +71,12 @@ abstract class ErpTestCase extends TestCase
     private function beginTestTransactions(): void
     {
         $db = $this->app['db'];
+        // as Laravel's DatabaseTransactions: the per-test transaction does not hold back
+        // "after commit" work (the activity log), only the transactions the app opens do
+        $this->app->instance('db.transactions', $manager = new \Illuminate\Foundation\Testing\DatabaseTransactionsManager(self::CONNECTIONS));
         foreach (self::CONNECTIONS as $name) {
             $connection = $db->connection($name);
+            $connection->setTransactionManager($manager);
             $dispatcher = $connection->getEventDispatcher();
             $connection->unsetEventDispatcher();
             $connection->beginTransaction();

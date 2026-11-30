@@ -462,7 +462,8 @@ class RequestFormController extends Controller
                         'rf_detail_no' => $this->generateItemCode($requestForm->rf_no, ++$lastSequence),
                     ]));
                 } else {
-                    $requestForm->items()->where('id', $item['id'])->update($itemData);
+                    // through the model (same columns as before) so the change reaches the activity log
+                    $requestForm->items()->whereKey($item['id'])->first()?->forceFill($itemData)->save();
                 }
             });
 

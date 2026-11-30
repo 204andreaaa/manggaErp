@@ -330,8 +330,8 @@ class AccountRequestController extends Controller
                 'status' => 'active',
                 'password' => Hash::make($data['password']),
             ]);
-            $user->roles()->sync(Role::whereIn('slug', $data['roles'])->pluck('id'));
-            $user->projects()->sync($data['projects']);
+            $user->syncRolesLogged(Role::whereIn('slug', $data['roles'])->pluck('id')->all());
+            $user->syncProjectsLogged($data['projects']);
 
             $employee->update(['user_id' => $user->id, 'email' => $data['email']]);
             $accountRequest->update([

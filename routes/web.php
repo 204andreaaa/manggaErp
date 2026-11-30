@@ -217,6 +217,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::resource('users', \App\Http\Controllers\Erp\UserController::class)->except(['create', 'edit', 'show']);
         Route::resource('roles', \App\Http\Controllers\Erp\RoleController::class)->except(['create', 'edit', 'show']);
 
+        // Activity log (audit trail), superadmin only
+        Route::get('activity-logs', [\App\Http\Controllers\Erp\ActivityLogController::class, 'index'])->name('activity-logs.index');
+
         // Account requests from HRD, processed by IT
         Route::get('account-requests', [\App\Http\Controllers\Erp\AccountRequestController::class, 'index'])->name('account-requests.index');
         Route::get('account-requests/{accountRequest}', [\App\Http\Controllers\Erp\AccountRequestController::class, 'show'])->name('account-requests.show');

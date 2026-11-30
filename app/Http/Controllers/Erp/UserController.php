@@ -92,7 +92,7 @@ class UserController extends Controller
         $selected = collect($selectedIds)->map(fn ($id) => (int) $id)->intersect($manageable);
         $untouched = $user->projects()->pluck('projects.id')->map(fn ($id) => (int) $id)->diff($manageable);
 
-        $user->projects()->sync($untouched->merge($selected)->unique()->values()->all());
+        $user->syncProjectsLogged($untouched->merge($selected)->unique()->values()->all());
     }
 
     public function store(Request $request)
@@ -162,7 +162,7 @@ class UserController extends Controller
 
         $user = DB::transaction(function () use ($me, $payload, $roleIds, $employee, $projectIds) {
             $user = User::create($payload);
-            $user->roles()->sync($roleIds);
+            $user->syncRolesLogged($roleIds);
 
             if ($projectIds !== null) {
                 $this->syncProjectAccess($me, $user, $projectIds);
@@ -170,7 +170,7 @@ class UserController extends Controller
                 // nothing picked: the project being worked in, so the user can log in right away
                 $projectId = session('project_id') ?? Project::where('is_active', true)->value('id');
                 if ($projectId) {
-                    $user->projects()->syncWithoutDetaching([$projectId]);
+                    $user->syncProjectsLogged([$projectId], false);
                 }
             }
 
@@ -268,7 +268,7 @@ class UserController extends Controller
 
         DB::transaction(function () use ($me, $user, $payload, $roleIds, $customDept, $projectIds) {
             $user->update($payload);
-            $user->roles()->sync($roleIds);
+            $user->syncRolesLogged($roleIds);
             if ($projectIds !== null) {
                 $this->syncProjectAccess($me, $user, $projectIds);
             }

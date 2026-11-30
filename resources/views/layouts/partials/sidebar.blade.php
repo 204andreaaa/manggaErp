@@ -668,7 +668,7 @@ $isSystemOpen = request()->routeIs('erp.users.*')
 
         {{-- User Management --}}
         @if($canSeeUsers || $canSeeRoles)
-        <li class="menu-item {{ request()->routeIs('erp.users.*') || request()->routeIs('erp.account-requests.*') || request()->routeIs('erp.roles.*') ? 'active open' : '' }}">
+        <li class="menu-item {{ request()->routeIs('erp.users.*') || request()->routeIs('erp.account-requests.*') || request()->routeIs('erp.activity-logs.*') || request()->routeIs('erp.roles.*') ? 'active open' : '' }}">
             <a href="javascript:void(0);" class="menu-link menu-toggle">
                 <i class="menu-icon tf-icons bx bx-user-check"></i>
                 <div class="text-truncate">User Management</div>
@@ -687,6 +687,13 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     <a href="{{ $rl('erp.account-requests.index') }}" class="menu-link">
                         <div class="text-truncate">Pengajuan Akun</div>
                         @if($pendingAccountRequests > 0)<span class="badge rounded-pill bg-warning ms-auto">{{ $pendingAccountRequests }}</span>@endif
+                    </a>
+                </li>
+                @endif
+                @if($u?->hasRole('superadmin'))
+                <li id="menu-item-erp-activity-logs" class="menu-item {{ request()->routeIs('erp.activity-logs.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.activity-logs.index') }}" class="menu-link">
+                        <div class="text-truncate">Log Aktivitas</div>
                     </a>
                 </li>
                 @endif
