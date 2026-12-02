@@ -230,6 +230,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::patch('departments/{department}/toggle-status', [\App\Http\Controllers\Erp\DepartmentController::class, 'toggleStatus'])->name('departments.toggle_status');
         Route::resource('departments', \App\Http\Controllers\Erp\DepartmentController::class)->except(['create', 'edit', 'show']);
 
+        // Master Jenis Biaya (one list for every company), superadmin only
+        Route::resource('expense-types', \App\Http\Controllers\Erp\ExpenseTypeController::class)->only(['index', 'store', 'update', 'destroy']);
+
         // Projects (Tenants)
         Route::resource('projects', \App\Http\Controllers\Erp\ProjectController::class)->except(['create', 'edit', 'show']);
 

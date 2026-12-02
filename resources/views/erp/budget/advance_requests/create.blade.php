@@ -72,9 +72,9 @@
             </tr>
           </thead>
           <tbody>
-            @foreach($expenseTypes as $i => $type)
+            @foreach($expenseTypes as $type) @php $i = $type->id; @endphp
               <tr>
-                <td class="fw-semibold">{{ $type }}</td>
+                <td class="fw-semibold">{{ $type->name }}</td>
                 <td class="text-center"><input type="checkbox" class="form-check-input line-check" name="lines[{{ $i }}][checked]" value="1" @checked(old("lines.$i.checked"))></td>
                 <td><span class="badge bg-label-secondary">IDR</span></td>
                 <td><input type="number" step="0.01" min="0" class="form-control form-control-sm line-amount" name="lines[{{ $i }}][amount]" value="{{ old("lines.$i.amount") }}"></td>

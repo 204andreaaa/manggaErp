@@ -119,12 +119,12 @@ trait BudgetFixtures
     protected function createDetail(MonthlyBudgetPlan $monthly, string $type, float $amount, bool $indirect = false): BudgetPlanDetail
     {
         $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), [
-            'expense_type' => $type,
+            'expense_type_id' => \App\Models\ExpenseType::idOf($type),
             'is_indirect' => $indirect ? 1 : 0,
             'amount' => $amount,
         ])->assertSessionHasNoErrors()->assertSessionMissing('error')->assertRedirect();
 
-        return $monthly->budgetPlanDetails()->where('expense_type', $type)->where('is_indirect', $indirect)->firstOrFail();
+        return $monthly->budgetPlanDetails()->where('expense_type_id', \App\Models\ExpenseType::idOf($type))->where('is_indirect', $indirect)->firstOrFail();
     }
 
     /**

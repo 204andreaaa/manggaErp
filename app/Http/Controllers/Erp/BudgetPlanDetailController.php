@@ -14,17 +14,23 @@ use Illuminate\Validation\Rule;
 
 class BudgetPlanDetailController extends Controller
 {
-    private const EXPENSE_TYPES = [
-        'Personnel', 'Materials', 'Materials-Subcon', 'Transportation & Telecommunication',
-        'Office', 'Utilities', 'Other Expense',
-    ];
+    /** An active master expense type, or `$keep` (the type the detail already has). */
+    private function expenseTypeRule(?int $keep = null): array
+    {
+        return ['required', 'integer', function ($attribute, $value, $fail) use ($keep) {
+            $type = \App\Models\ExpenseType::cached()->get((int) $value);
+            if (!$type || ($type->status !== 'active' && (int) $value !== $keep)) {
+                $fail('Expense type tidak dikenal atau sudah nonaktif.');
+            }
+        }];
+    }
 
     public function store(Request $request, MonthlyBudgetPlan $monthlyBudgetPlan)
     {
         abort_unless(auth()->user()->hasPermission('annual_budget_plans.create'), 403);
 
         $data = $request->validate([
-            'expense_type' => ['required', Rule::in(self::EXPENSE_TYPES)],
+            'expense_type_id' => $this->expenseTypeRule(),
             'is_indirect' => ['nullable', 'boolean'],
             'amount' => ['required', 'numeric', 'min:0'],
             'description' => ['nullable', 'string'],
@@ -33,7 +39,7 @@ class BudgetPlanDetailController extends Controller
         $data['is_indirect'] = (bool) ($data['is_indirect'] ?? false);
 
         $exists = $monthlyBudgetPlan->budgetPlanDetails()
-            ->where('expense_type', $data['expense_type'])
+            ->where('expense_type_id', $data['expense_type_id'])
             ->where('is_indirect', $data['is_indirect'])
             ->exists();
 
@@ -62,7 +68,7 @@ class BudgetPlanDetailController extends Controller
         abort_unless(auth()->user()->hasPermission('annual_budget_plans.create'), 403);
 
         $data = $request->validate([
-            'expense_type' => ['required', Rule::in(self::EXPENSE_TYPES)],
+            'expense_type_id' => $this->expenseTypeRule($budgetPlanDetail->expense_type_id),
             'is_indirect' => ['nullable', 'boolean'],
             'amount' => ['required', 'numeric', 'min:0'],
             'description' => ['nullable', 'string'],
@@ -72,7 +78,7 @@ class BudgetPlanDetailController extends Controller
 
         $exists = $budgetPlanDetail->monthlyBudgetPlan->budgetPlanDetails()
             ->where('id', '!=', $budgetPlanDetail->id)
-            ->where('expense_type', $data['expense_type'])
+            ->where('expense_type_id', $data['expense_type_id'])
             ->where('is_indirect', $data['is_indirect'])
             ->exists();
 

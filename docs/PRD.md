@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.14 |
+| **Versi PRD** | 1.15 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -481,7 +481,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Ditandai merah "Over Budget" bila aktual > rencana.
 
 ### 7.7 Budget Plan Detail
-- Jenis biaya: Personnel, Materials, Materials-Subcon, Transportation & Telecommunication, Office, Utilities, Other Expense; masing-masing direct atau indirect (unik per bulan).
+- Jenis biaya: dipilih dari **master Jenis Biaya** ([§10.1](#101-jenis-biaya)), hanya yang aktif (jenis yang sudah dipakai detail itu tetap bisa disimpan walau sudah dinonaktifkan); masing-masing direct atau indirect (unik per bulan).
 - Kode: `BPD-{YYYY-MM}-{NNNNN}`.
 - Total expense plan = nominal × qty bulan; harus muat di budget bulan.
 - **Sisa detail** = total expense plan − Σ Expense Declaration Approved − Σ outstanding Kasbon Approved − **booking** (Σ kasbon yang sedang Submitted + Σ deklarasi tanpa kasbon yang sedang Submitted). Kasbon yang sudah di-settle outstanding-nya 0.
@@ -489,7 +489,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Kolom aktual: total kasbon approved, deklarasi dengan kasbon, deklarasi tanpa kasbon, total aktual.
 
 ### 7.8 Kasbon (Advance Request)
-- **Form:** tanggal, WID, area, jenis pekerjaan, sub jenis (hanya kombinasi yang punya Annual Plan di tahun itu), pemohon, jumlah site (opsional), dan baris per jenis biaya (nominal + deskripsi).
+- **Form:** tanggal, WID, area, jenis pekerjaan, sub jenis (hanya kombinasi yang punya Annual Plan di tahun itu), pemohon, jumlah site (opsional), dan baris per jenis biaya aktif dari master Jenis Biaya (nominal + deskripsi). Sebelumnya Materials-Subcon tidak ada di form kasbon; sekarang daftarnya sama dengan Plan Detail dan Expense Declaration.
 - **Satu kasbon dibuat per jenis biaya** yang diisi. Total = nominal × jumlah site.
 - Nominal harus muat di sisa Budget Plan Detail (dicek saat simpan dan saat submit).
 - Kode: `ADVREQ-{NNNNN}`.
@@ -507,7 +507,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 |---|---|---|
 | Sumber | Kasbon Approved + Paid yang belum di-settle | Langsung ke budget |
 | Budget | Mengikuti kasbon | Dicari dari WID + area + jenis + tanggal |
-| Jenis biaya | Sama dengan kasbon (kasbon "Other Expense" boleh dipecah ke jenis lain) | Bebas |
+| Jenis biaya | Sama dengan kasbon (kasbon jenis berkode `OTHER`, "Other Expense", boleh dipecah ke jenis lain) | Bebas (jenis aktif) |
 | Batas | Σ deklarasi ≤ nominal kasbon | Sisa Budget Plan Detail |
 | Status awal | **Langsung Approved** (tanpa approval) | Draft → approval `expense_declaration` (sesuai rentang nominal) |
 | Efek | Outstanding kasbon berkurang, aktual naik, sisa budget tetap | Budget di-booking saat submit, terpakai saat Approved, dilepas bila Rejected |
@@ -661,7 +661,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 ---
 
 ## 10. Master Data
-Semua master data di bawah ini **per project**.
+Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#101-jenis-biaya)) satu daftar untuk semua perusahaan.
 
 | Master | Field utama | Aturan |
 |---|---|---|
@@ -674,6 +674,16 @@ Semua master data di bawah ini **per project**.
 | Gudang | Kode (otomatis `WH001`), nama, tipe, alamat, telepon, tanggal stock take, koordinat, kapasitas, nilai, aktif | Hanya gudang aktif yang muncul di PO dan filter stok |
 
 - Produk **fisik** menambah stok saat GR; produk **jasa** tidak.
+
+### 10.1 Jenis Biaya
+**Tujuan:** satu daftar jenis biaya yang seragam untuk Budget Plan Detail, Kasbon dan Expense Declaration (RF/PR/PO menyusul, lihat Lampiran).
+- **Satu daftar untuk semua perusahaan** (tabel master `expense_types`). Menu Master Data → **Jenis Biaya**, **hanya superadmin**.
+- **Field:** kode (unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (unik), status Aktif / Nonaktif.
+- **Isi awal:** PERSONNEL Personnel, MATERIALS Materials, MATERIALS_SUBCON Materials-Subcon, TRANSPORT Transportation & Telecommunication, OFFICE Office, UTILITIES Utilities, OTHER Other Expense.
+- Data menyimpan **ID** jenis biaya, jadi **ganti nama aman**: semua data lama ikut tampil dengan nama baru.
+- **Hapus hanya bila belum dipakai** di perusahaan mana pun (Budget Plan Detail atau Expense Declaration, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di form baru, data lama tetap. Bila salah satu database perusahaan tidak bisa dicek, hapus ditolak.
+- **Kode `OTHER` dikunci:** kasbon jenis ini boleh dideklarasikan ke jenis lain (§7.9), jadi kodenya tidak bisa diganti, tidak bisa dinonaktifkan dan tidak bisa dihapus; namanya boleh diganti.
+- Data lama (teks jenis biaya di Plan Detail dan Expense Declaration) dipindah ke ID saat migrasi; nama yang belum ada di daftar ditambahkan otomatis.
 
 ---
 
@@ -751,6 +761,7 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Hapus/unlock RF, cancel/unlock PO, hapus PO Draft, hapus GR Recorded, hapus PA | superadmin |
 | Edit dan submit RF | pembuat RF, admin, superadmin |
 | Melihat Log Aktivitas | superadmin |
+| Kelola master Jenis Biaya | superadmin |
 | Kelola perusahaan (tenant) beserta identitas PT/kop surat, dan konfigurasi approval | superadmin (menu Perusahaan (Tenant) hanya tampil untuk superadmin, tidak untuk admin) |
 | Atur tarif pajak default invoice customer | superadmin, admin |
 | Tandai kasbon dibayar, settle kasbon | `advance_requests.pay` |
@@ -810,7 +821,7 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
 ### 13.2 Tabel utama
-- **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings.
+- **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types.
 - **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
 
 ### 13.3 Perintah operasional
@@ -832,7 +843,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-11-30: **436 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-02: **443 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -853,6 +864,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-02 | 1.15 | **Master Jenis Biaya** (hanya superadmin): satu daftar untuk semua perusahaan (kode, nama, status) dipakai Budget Plan Detail, Kasbon dan Expense Declaration; data menyimpan ID sehingga ganti nama aman; jenis yang sudah dipakai hanya bisa dinonaktifkan; kode `OTHER` (Other Expense) dikunci untuk aturan pecah deklarasi kasbon. Form kasbon kini juga punya Materials-Subcon. Data lama dipindah ke ID saat migrasi. Urutan menu Admin Project mengikuti hirarki budget (Budget Parents → Sub Projects → WID → Budget Plans → Pengeluaran Departemen). |
 | 2026-11-30 | 1.14 | Fitur baru **Log Aktivitas** (hanya superadmin): semua data dibuat/diubah/dihapus di semua modul dan perusahaan, perubahan role dan akses perusahaan, login/logout/gagal login; nilai lama → baru per field; password dan data sensitif HR tidak pernah dicatat. Masa simpan 5 tahun lewat `activity-logs:prune`. Edit item RF kini lewat model agar tercatat (kolom yang disimpan sama). |
 | 2026-11-30 | 1.13 | Perbaikan: tambah / edit / hapus perusahaan dari halaman pilih perusahaan langsung setelah login tidak tersimpan dan tanpa pesan, karena middleware perusahaan mengalihkan semua halaman ERP ke halaman pilih perusahaan selama belum ada perusahaan yang dibuka. Ketiga aksi itu sekarang dikecualikan. |
 | 2026-11-30 | 1.12 | Perbaikan: edit perusahaan yang ditolak validasi (mis. logo SVG atau lebih dari 2 MB) sebelumnya tidak menampilkan apa pun sehingga tampak "tidak berubah"; sekarang alasannya tampil dalam bahasa Indonesia di halaman pilih perusahaan dan halaman Perusahaan (Tenant), dan dialog edit terbuka lagi. |
@@ -913,6 +925,11 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Impor 218 kendaraan dari Salesforce (menunggu file export). Field Work Type Salesforce belum dibuat karena pilihannya belum diketahui.
 - Pengingat STNK/pajak/sewa baru berupa tanda di halaman, belum notifikasi.
 
+**Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
+- RF/PR/PO masih memakai 7 centang jenis biaya lama (Material-Equipment dst.), belum master Jenis Biaya. Tahap berikut: RF wajib pilih **satu** jenis biaya dari master, dan PO Project memotong **Budget Plan Detail** (WID + bulan + jenis) — sekarang PO memotong sisa WID yang sudah dibagi ke Annual Plan dan tidak pernah ditolak bila budget kurang.
+- Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
+- Data transaksi di lokal dan server masih data testing dan akan dibersihkan (akun, karyawan dan role tetap).
+
 **Hak akses**
 - Masih ada halaman yang tidak mengecek permission di server: submit PO, halaman cetak PO/GR, dashboard, daftar WID per project.
 - Permission `projects.*`, `hr_attendances.*`, `hr_payroll.*`, `custom_reports.create/export/delete` ada di menu Role tapi tidak dicek di kode.
@@ -922,7 +939,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 **Data dan perilaku**
 - Field RF `rf_type`, pilihan status superadmin dan tab Approval di form RF dikirim tapi diabaikan.
 - Nomor Payment Advice otomatis memakai angka acak.
-- Tabel `activity_logs` dan `erp_budget_ledgers` tidak dipakai.
+- Tabel `erp_budget_ledgers` tidak dipakai.
 - Belum ada retur barang atau penyesuaian stok manual (GR Received tidak bisa dihapus).
 
 **Operasional**

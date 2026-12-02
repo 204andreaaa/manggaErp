@@ -27,19 +27,13 @@ class AdvanceRequestController extends Controller
         return view('erp.budget.advance_requests.index', compact('advanceRequests'));
     }
 
-    // Same rows (and order) as the Salesforce "New Advance Request" form.
-    public const EXPENSE_TYPES = [
-        'Personnel', 'Materials', 'Transportation & Telecommunication',
-        'Office', 'Utilities', 'Other Expense',
-    ];
-
     public function create()
     {
         abort_unless(auth()->user()->hasPermission('advance_requests.create'), 403);
 
         return view('erp.budget.advance_requests.create', array_merge(
             self::budgetFormOptions(),
-            ['expenseTypes' => self::EXPENSE_TYPES]
+            ['expenseTypes' => \App\Models\ExpenseType::options()]
         ));
     }
 
@@ -76,7 +70,7 @@ class AdvanceRequestController extends Controller
             'lines.*.description' => ['nullable', 'string'],
         ]);
 
-        $lines = self::checkedLines($data['lines'], self::EXPENSE_TYPES);
+        $lines = self::checkedLines($data['lines'], \App\Models\ExpenseType::options());
 
         // Resolve every line's budget first, so one missing line aborts the whole form.
         $monthly = \App\Services\BudgetDetailResolver::monthlyFor(
@@ -129,21 +123,22 @@ class AdvanceRequestController extends Controller
 
     /**
      * Keeps only the expense-type rows the user ticked (or filled an amount for),
-     * keyed by expense type. Rejects the form if nothing usable was entered.
+     * keyed by expense type id (the form's `lines` are keyed the same way).
+     * Rejects the form if nothing usable was entered.
      */
-    public static function checkedLines(array $lines, array $allowedTypes): array
+    public static function checkedLines(array $lines, \Illuminate\Support\Collection $allowedTypes): array
     {
         $picked = [];
-        foreach ($allowedTypes as $i => $type) {
-            $line = $lines[$i] ?? [];
+        foreach ($allowedTypes as $type) {
+            $line = $lines[$type->id] ?? [];
             $amount = (float) ($line['amount'] ?? 0);
             if (!empty($line['checked']) || $amount > 0) {
                 if ($amount <= 0) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
-                        "lines.{$i}.amount" => "Amount untuk {$type} wajib diisi lebih dari 0.",
+                        "lines.{$type->id}.amount" => "Amount untuk {$type->name} wajib diisi lebih dari 0.",
                     ]);
                 }
-                $picked[$type] = ['amount' => $amount, 'description' => $line['description'] ?? null];
+                $picked[$type->id] = ['amount' => $amount, 'description' => $line['description'] ?? null];
             }
         }
 

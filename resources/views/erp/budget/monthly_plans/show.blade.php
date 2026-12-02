@@ -124,14 +124,10 @@
       <div class="modal-body">
         <div class="mb-3">
           <label class="form-label fw-semibold">Expense Type <span class="text-danger">*</span></label>
-          <select name="expense_type" class="form-select" required>
-            <option value="Personnel">Personnel</option>
-            <option value="Materials">Materials</option>
-            <option value="Materials-Subcon">Materials-Subcon</option>
-            <option value="Transportation & Telecommunication">Transportation & Telecommunication</option>
-            <option value="Office">Office</option>
-            <option value="Utilities">Utilities</option>
-            <option value="Other Expense">Other Expense</option>
+          <select name="expense_type_id" class="form-select" required>
+            @foreach(\App\Models\ExpenseType::options($monthlyBudgetPlan->budgetPlanDetails->pluck('expense_type_id')->all()) as $type)
+              <option value="{{ $type->id }}" data-inactive="{{ $type->status === 'active' ? 0 : 1 }}">{{ $type->name }}{{ $type->status === 'active' ? '' : ' (nonaktif)' }}</option>
+            @endforeach
           </select>
         </div>
         <div class="mb-3 form-check">
@@ -173,7 +169,7 @@
             methodField.value = 'PUT';
             title.innerHTML = '<i class="bx bx-edit-alt me-2 text-warning"></i>Edit Budget Plan Detail';
             submitBtn.textContent = 'Update';
-            form.querySelector('[name="expense_type"]').value = detail.expense_type;
+            form.querySelector('[name="expense_type_id"]').value = detail.expense_type_id;
             form.querySelector('[name="is_indirect"]').checked = !!detail.is_indirect;
             form.querySelector('[name="amount"]').value = detail.amount;
             form.querySelector('[name="description"]').value = detail.description || '';

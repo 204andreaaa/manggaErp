@@ -2,8 +2,7 @@
 
 namespace Tests\Feature\Erp\Kasbon;
 
-use App\Http\Controllers\Erp\AdvanceRequestController;
-use App\Http\Controllers\Erp\ExpenseDeclarationController;
+use App\Models\ExpenseType;
 use App\Models\Erp\AdvanceRequest;
 use App\Models\Erp\AnnualBudgetPlan;
 use App\Models\Erp\BudgetPlanDetail;
@@ -109,7 +108,7 @@ trait KasbonFixtures
         $detail = BudgetPlanDetail::create([
             'code' => 'BPD-TEST-'.(++$this->codeSeq),
             'monthly_budget_plan_id' => $monthly->id,
-            'expense_type' => $type, 'is_indirect' => false, 'amount' => $amount,
+            'expense_type_id' => $this->typeId($type), 'is_indirect' => false, 'amount' => $amount,
         ]);
         BudgetRollupService::recalculateDetail($detail->id);
 
@@ -118,7 +117,16 @@ trait KasbonFixtures
 
     protected function detail(string $type, ?MonthlyBudgetPlan $monthly = null): BudgetPlanDetail
     {
-        return ($monthly ?? $this->monthly)->budgetPlanDetails()->where('expense_type', $type)->firstOrFail();
+        return ($monthly ?? $this->monthly)->budgetPlanDetails()->where('expense_type_id', $this->typeId($type))->firstOrFail();
+    }
+
+    /** Master expense type id by name ('Office' -> id). */
+    protected function typeId(string $name): int
+    {
+        $id = ExpenseType::idOf($name);
+        $this->assertNotNull($id, "Unknown expense type {$name}");
+
+        return $id;
     }
 
     protected function remaining(string $type): float
@@ -126,14 +134,12 @@ trait KasbonFixtures
         return (float) $this->detail($type)->remaining_budget;
     }
 
-    /** ['Office' => 1000] -> form `lines` array indexed like the form's expense-type rows. */
-    protected function lines(array $amounts, array $types = AdvanceRequestController::EXPENSE_TYPES): array
+    /** ['Office' => 1000] -> form `lines` array keyed by expense type id, like the form's rows. */
+    protected function lines(array $amounts): array
     {
         $lines = [];
         foreach ($amounts as $type => $amount) {
-            $index = array_search($type, $types, true);
-            $this->assertNotFalse($index, "Unknown expense type {$type}");
-            $lines[$index] = ['checked' => 1, 'amount' => $amount, 'description' => "Test {$type}"];
+            $lines[$this->typeId($type)] = ['checked' => 1, 'amount' => $amount, 'description' => "Test {$type}"];
         }
 
         return $lines;
@@ -217,7 +223,7 @@ trait KasbonFixtures
             'advance_request_id' => $kasbon->id,
             'request_by_id' => $this->requester->id,
             'request_date' => '2026-01-16',
-            'lines' => $this->lines($amounts, ExpenseDeclarationController::EXPENSE_TYPES),
+            'lines' => $this->lines($amounts),
         ], $overrides));
     }
 
@@ -232,7 +238,7 @@ trait KasbonFixtures
             'work_type' => self::WORK_TYPE,
             'request_by_id' => $this->requester->id,
             'request_date' => '2026-01-17',
-            'lines' => $this->lines($amounts, ExpenseDeclarationController::EXPENSE_TYPES),
+            'lines' => $this->lines($amounts),
         ], $overrides));
     }
 }

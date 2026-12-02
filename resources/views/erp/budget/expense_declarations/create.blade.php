@@ -130,9 +130,9 @@
             </tr>
           </thead>
           <tbody>
-            @foreach($expenseTypes as $i => $type)
-              <tr class="expense-row" data-type="{{ $type }}">
-                <td class="fw-semibold">{{ $type }} <span class="badge bg-label-info ms-1 kasbon-badge d-none">Expense Type kasbon</span></td>
+            @foreach($expenseTypes as $type) @php $i = $type->id; @endphp
+              <tr class="expense-row" data-type="{{ $type->name }}">
+                <td class="fw-semibold">{{ $type->name }} <span class="badge bg-label-info ms-1 kasbon-badge d-none">Expense Type kasbon</span></td>
                 <td class="text-center"><input type="checkbox" class="form-check-input line-check" name="lines[{{ $i }}][checked]" value="1" @checked(old("lines.$i.checked"))></td>
                 <td><span class="badge bg-label-secondary">IDR</span></td>
                 <td><input type="number" step="0.01" min="0" class="form-control form-control-sm line-amount" name="lines[{{ $i }}][amount]" value="{{ old("lines.$i.amount") }}"></td>
@@ -188,13 +188,13 @@ document.addEventListener('DOMContentLoaded', function () {
       '<br>WID: <b>' + a.wid + '</b> &middot; Budget bulan: <b>' + a.month + '</b> &middot; Expense Type kasbon: <b>' + a.expense + '</b>' +
       '<br><span class="text-muted">Account, Area, Work Type, WID, dan bulan budget otomatis mengikuti kasbon ini. Deklarasi dari kasbon langsung Approved, tanpa approval lagi.</span>' +
       '<br><b>' + (a.expense === OPEN_TYPE
-        ? 'Kasbon Other Expense: boleh dipecah ke Expense Type mana saja, tapi tetap memakai budget Other Expense kasbon ini (jenis biayanya dicatat untuk laporan).'
+        ? 'Kasbon ' + OPEN_TYPE + ': boleh dipecah ke Expense Type mana saja, tapi tetap memakai budget ' + OPEN_TYPE + ' kasbon ini (jenis biayanya dicatat untuk laporan).'
         : 'Deklarasi untuk kasbon ini hanya untuk Expense Type ' + a.expense + '.') + '</b>';
     summary.classList.remove('d-none');
   }
 
   // Specific-type kasbon -> only that row is usable; "Other Expense" kasbon -> all rows.
-  const OPEN_TYPE = @json(\App\Http\Controllers\Erp\ExpenseDeclarationController::OPEN_KASBON_TYPE);
+  const OPEN_TYPE = @json(\App\Models\ExpenseType::nameOf(\App\Models\ExpenseType::otherId()));
   const hadErrors = {{ $errors->any() ? 'true' : 'false' }};
   const rows = Array.from(document.querySelectorAll('.expense-row'));
   function restrictRows(prefill) {

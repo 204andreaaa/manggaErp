@@ -15,7 +15,7 @@ class BudgetPlanDetail extends Model
     protected $fillable = [
         'code',
         'monthly_budget_plan_id',
-        'expense_type',
+        'expense_type_id',
         'is_indirect',
         'amount',
         'total_expense_plan',
@@ -37,6 +37,12 @@ class BudgetPlanDetail extends Model
         'actual_expense_amount' => 'decimal:2',
         'remaining_budget' => 'decimal:2',
     ];
+
+    /** Name of the master expense type (jenis biaya). */
+    public function getExpenseTypeAttribute(): ?string
+    {
+        return \App\Models\ExpenseType::nameOf($this->expense_type_id);
+    }
 
     public function monthlyBudgetPlan()
     {

@@ -53,16 +53,17 @@ class BudgetDetailResolver
      * Direct expense lines are preferred; an indirect line is used only when
      * the month has no direct line for that expense type.
      */
-    public static function detailFor(MonthlyBudgetPlan $monthly, string $expenseType): BudgetPlanDetail
+    public static function detailFor(MonthlyBudgetPlan $monthly, int $expenseTypeId): BudgetPlanDetail
     {
         $detail = $monthly->budgetPlanDetails()
-            ->where('expense_type', $expenseType)
+            ->where('expense_type_id', $expenseTypeId)
             ->orderBy('is_indirect')
             ->first();
 
         if (!$detail) {
+            $name = \App\Models\ExpenseType::nameOf($expenseTypeId);
             throw ValidationException::withMessages([
-                'lines' => "Budget Plan Detail \"{$expenseType}\" belum ada di Monthly Budget Plan {$monthly->code}.",
+                'lines' => "Budget Plan Detail \"{$name}\" belum ada di Monthly Budget Plan {$monthly->code}.",
             ]);
         }
 

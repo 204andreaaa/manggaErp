@@ -81,7 +81,7 @@ class MonthlyAndDetailPlanTest extends ErpTestCase
         $this->createDetail($monthly, 'Office', 100000);
 
         // 66,667 x 3 = 200,001 > 200,000 left.
-        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type' => 'Utilities', 'amount' => 66667])
+        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type_id' => \App\Models\ExpenseType::idOf('Utilities'), 'amount' => 66667])
             ->assertSessionHas('error', "Sisa Monthly Budget Plan {$monthly->code} tidak cukup: sisa Rp 200.000, diminta Rp 200.001 (Amount x Qty 3).");
 
         $this->assertSame(1, BudgetPlanDetail::count());
@@ -92,10 +92,10 @@ class MonthlyAndDetailPlanTest extends ErpTestCase
         $monthly = $this->createMonthly($this->annual(), 500000);
         $this->createDetail($monthly, 'Office', 1000);
 
-        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type' => 'Office', 'amount' => 1000])
+        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type_id' => \App\Models\ExpenseType::idOf('Office'), 'amount' => 1000])
             ->assertSessionHas('error', 'Expense type (dengan direct/indirect yang sama) sudah ada di bulan ini.');
-        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type' => 'Not A Type', 'amount' => 1000])
-            ->assertSessionHasErrors('expense_type');
+        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type_id' => 999999, 'amount' => 1000])
+            ->assertSessionHasErrors('expense_type_id');
 
         // Same type but indirect is allowed.
         $this->createDetail($monthly, 'Office', 1000, true);
@@ -110,7 +110,7 @@ class MonthlyAndDetailPlanTest extends ErpTestCase
         $this->approvedKasbon($office, 60000);
         $this->assertSame(40000.0, $this->remaining($office));
 
-        $update = fn (float $amount) => $this->put(route('erp.budget-plan-details.update', $office), ['expense_type' => 'Office', 'amount' => $amount]);
+        $update = fn (float $amount) => $this->put(route('erp.budget-plan-details.update', $office), ['expense_type_id' => \App\Models\ExpenseType::idOf('Office'), 'amount' => $amount]);
 
         $update(200001)->assertSessionHas('error'); // only 200k left besides Utilities
         $update(59999)->assertSessionHas('error', 'Plan Office tidak boleh lebih kecil dari yang sudah terpakai kasbon/deklarasi (Rp 60.000).');

@@ -140,8 +140,8 @@ class BudgetPagesAndPermissionsTest extends ErpTestCase
         $this->post(route('erp.annual-budget-plans.monthly-plans.store', $annual), $this->monthlyData(1, 1, ['month' => 2]))->assertForbidden();
         $this->get(route('erp.monthly-budget-plans.show', $monthly))->assertForbidden();
         $this->put(route('erp.monthly-budget-plans.update', $monthly), $this->monthlyData(1))->assertForbidden();
-        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type' => 'Utilities', 'amount' => 1])->assertForbidden();
-        $this->put(route('erp.budget-plan-details.update', $detail), ['expense_type' => 'Office', 'amount' => 1])->assertForbidden();
+        $this->post(route('erp.monthly-budget-plans.budget-plan-details.store', $monthly), ['expense_type_id' => \App\Models\ExpenseType::idOf('Utilities'), 'amount' => 1])->assertForbidden();
+        $this->put(route('erp.budget-plan-details.update', $detail), ['expense_type_id' => \App\Models\ExpenseType::idOf('Office'), 'amount' => 1])->assertForbidden();
 
         $this->assertNull($wid->fresh()->deleted_at);
         $this->assertSame(200000.0, $this->remaining($wid));

@@ -100,7 +100,7 @@ class ExpenseDeclarationTest extends ErpTestCase
         $this->declarationWithAdvance($kasbon, ['Office' => 1000000, 'Personnel' => 500000])
             ->assertSessionHasNoErrors();
 
-        $declarations = ExpenseDeclaration::orderBy('expense_type')->get();
+        $declarations = ExpenseDeclaration::get()->sortBy('expense_type')->values();
         $this->assertCount(2, $declarations);
         $this->assertSame(['Office', 'Personnel'], $declarations->pluck('expense_type')->all());
         $this->assertTrue($declarations->every(fn ($d) => $d->status === 'Approved'));
@@ -164,7 +164,7 @@ class ExpenseDeclarationTest extends ErpTestCase
         $this->declarationWithoutAdvance(['Office' => 1000, 'Other Expense' => 2000])
             ->assertRedirect(route('erp.expense-declarations.index'));
 
-        $this->assertSame(['Office', 'Other Expense'], ExpenseDeclaration::orderBy('id')->pluck('expense_type')->all());
+        $this->assertSame(['Office', 'Other Expense'], ExpenseDeclaration::orderBy('id')->get()->pluck('expense_type')->all());
     }
 
     public function test_without_advance_requires_a_plan_and_budget_at_save(): void

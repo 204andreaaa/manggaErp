@@ -19,7 +19,7 @@ class ExpenseDeclaration extends Model
         'code',
         'record_type',
         'budget_plan_detail_id',
-        'expense_type',
+        'expense_type_id',
         'advance_request_id',
         'work_id',
         'site_name',
@@ -79,8 +79,8 @@ class ExpenseDeclaration extends Model
 
     // The declaration's own type; a kasbon declaration may differ from the
     // detail it draws on (Other Expense kasbon split into Office, etc.).
-    public function getExpenseTypeAttribute($value)
+    public function getExpenseTypeAttribute(): ?string
     {
-        return $value ?? $this->budgetPlanDetail?->expense_type;
+        return \App\Models\ExpenseType::nameOf($this->expense_type_id) ?? $this->budgetPlanDetail?->expense_type;
     }
 }

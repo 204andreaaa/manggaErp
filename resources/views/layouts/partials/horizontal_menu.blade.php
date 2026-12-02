@@ -113,8 +113,8 @@ if ($isGA || $isLogistik) {
                 </a>
                 <ul class="dropdown-menu shadow-sm">
                     <li>
-                        <a class="dropdown-item {{ request()->routeIs('erp.work-items.*') ? 'active' : '' }}" href="{{ $rl('erp.work-items.index') }}">
-                            <i class="bx bx-task me-2"></i> Work Items (WID)
+                        <a class="dropdown-item {{ request()->routeIs('erp.budget-parents.*') ? 'active' : '' }}" href="{{ $rl('erp.budget-parents.index') }}">
+                            <i class="bx bx-wallet-alt me-2"></i> Budget Parents
                         </a>
                     </li>
                     <li>
@@ -123,8 +123,8 @@ if ($isGA || $isLogistik) {
                         </a>
                     </li>
                     <li>
-                        <a class="dropdown-item {{ request()->routeIs('erp.budget-parents.*') ? 'active' : '' }}" href="{{ $rl('erp.budget-parents.index') }}">
-                            <i class="bx bx-wallet-alt me-2"></i> Budget Parents
+                        <a class="dropdown-item {{ request()->routeIs('erp.work-items.*') ? 'active' : '' }}" href="{{ $rl('erp.work-items.index') }}">
+                            <i class="bx bx-task me-2"></i> Work Items (WID)
                         </a>
                     </li>
                     @if(!$budgetInFinance)
@@ -314,6 +314,13 @@ if ($isGA || $isLogistik) {
                             <i class="bx bx-box me-2"></i> Products Catalog
                         </a>
                     </li>
+                    @if($u?->hasRole('superadmin'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.expense-types.*') ? 'active' : '' }}" href="{{ $rl('erp.expense-types.index') }}">
+                            <i class="bx bx-purchase-tag me-2"></i> Jenis Biaya
+                        </a>
+                    </li>
+                    @endif
                     <li><hr class="dropdown-divider"></li>
                     <li>
                         <a class="dropdown-item {{ request()->routeIs('erp.uoms.*') ? 'active' : '' }}" href="{{ $rl('erp.uoms.index') }}">Units of Measure</a>

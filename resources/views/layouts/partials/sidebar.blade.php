@@ -282,11 +282,11 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                 <div class="text-truncate">Admin Project</div>
             </a>
             <ul class="menu-sub">
-                @if($isSuperAdmin || $u?->canSeeMenu('work_items'))
-                <li class="menu-item {{ request()->routeIs('erp.work-items.*') ? 'active' : '' }}">
-                    <a href="{{ $rl('erp.work-items.index') }}" class="menu-link">
-                        <i class="bx bx-task me-2"></i>
-                        <div class="text-truncate">Work Items (WID)</div>
+                @if($isSuperAdmin || $u?->canSeeMenu('budget_parents'))
+                <li class="menu-item {{ request()->routeIs('erp.budget-parents.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.budget-parents.index') }}" class="menu-link">
+                        <i class="bx bx-wallet-alt me-2"></i>
+                        <div class="text-truncate">Budget Parents</div>
                     </a>
                 </li>
                 @endif
@@ -298,11 +298,11 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     </a>
                 </li>
                 @endif
-                @if($isSuperAdmin || $u?->canSeeMenu('budget_parents'))
-                <li class="menu-item {{ request()->routeIs('erp.budget-parents.*') ? 'active' : '' }}">
-                    <a href="{{ $rl('erp.budget-parents.index') }}" class="menu-link">
-                        <i class="bx bx-wallet-alt me-2"></i>
-                        <div class="text-truncate">Budget Parents</div>
+                @if($isSuperAdmin || $u?->canSeeMenu('work_items'))
+                <li class="menu-item {{ request()->routeIs('erp.work-items.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.work-items.index') }}" class="menu-link">
+                        <i class="bx bx-task me-2"></i>
+                        <div class="text-truncate">Work Items (WID)</div>
                     </a>
                 </li>
                 @endif
@@ -567,6 +567,16 @@ $isSystemOpen = request()->routeIs('erp.users.*')
             <a href="{{ $rl('erp.products.index') }}" class="menu-link d-flex align-items-center">
                 <i class="menu-icon tf-icons bx bx-box"></i>
                 <div class="text-truncate">Products Catalog</div>
+            </a>
+        </li>
+        @endif
+
+        {{-- Jenis Biaya (one list for every company), superadmin only --}}
+        @if($u?->hasRole('superadmin'))
+        <li id="menu-item-erp-expense-types" class="menu-item {{ request()->routeIs('erp.expense-types.*') ? 'active' : '' }}">
+            <a href="{{ $rl('erp.expense-types.index') }}" class="menu-link d-flex align-items-center">
+                <i class="menu-icon tf-icons bx bx-purchase-tag"></i>
+                <div class="text-truncate">Jenis Biaya</div>
             </a>
         </li>
         @endif

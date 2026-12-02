@@ -30,15 +30,6 @@ class ExpenseDeclarationController extends Controller
         return view('erp.budget.expense_declarations.index', compact('declarations'));
     }
 
-    // Same rows (and order) as the Salesforce "New Expense Declaration" form.
-    public const EXPENSE_TYPES = [
-        'Personnel', 'Materials', 'Materials-Subcon', 'Transportation & Telecommunication',
-        'Office', 'Utilities', 'Other Expense',
-    ];
-
-    // Kasbon of this expense type may be declared under any expense type.
-    public const OPEN_KASBON_TYPE = 'Other Expense';
-
     public function create(Request $request)
     {
         abort_unless(auth()->user()->hasPermission('expense_declarations.create'), 403);
@@ -55,7 +46,10 @@ class ExpenseDeclarationController extends Controller
         return view('erp.budget.expense_declarations.create', array_merge(
             AdvanceRequestController::budgetFormOptions(),
             [
-                'expenseTypes' => self::EXPENSE_TYPES,
+                // active types, plus the type of any open kasbon (even if deactivated since)
+                'expenseTypes' => \App\Models\ExpenseType::options(
+                    $advanceRequests->map(fn ($a) => $a->budgetPlanDetail?->expense_type_id)->filter()->all()
+                ),
                 'advanceRequests' => $advanceRequests,
                 'preselectedAdvance' => $advanceRequests->firstWhere('id', (int) $preselectedAdvance) ? (int) $preselectedAdvance : null,
             ]
@@ -88,15 +82,18 @@ class ExpenseDeclarationController extends Controller
 
         $this->assertRecordTypeRules($data);
 
-        $lines = AdvanceRequestController::checkedLines($data['lines'], self::EXPENSE_TYPES);
+        $kasbonTypeIds = $data['record_type'] === 'with_advance' && !empty($data['advance_request_id'])
+            ? [AdvanceRequest::with('budgetPlanDetail')->find($data['advance_request_id'])?->budgetPlanDetail?->expense_type_id]
+            : [];
+        $lines = AdvanceRequestController::checkedLines($data['lines'], \App\Models\ExpenseType::options(array_filter($kasbonTypeIds)));
 
         if ($withoutAdvance) {
             $workId = (int) $data['work_id'];
             $monthly = \App\Services\BudgetDetailResolver::monthlyFor(
                 $workId, $data['area'], $data['work_type'], $data['work_subtype'] ?? null, $data['request_date']
             );
-            foreach ($lines as $type => $line) {
-                $lines[$type]['detail'] = \App\Services\BudgetDetailResolver::detailFor($monthly, $type);
+            foreach ($lines as $typeId => $line) {
+                $lines[$typeId]['detail'] = \App\Services\BudgetDetailResolver::detailFor($monthly, $typeId);
             }
             // Early check; the final approval checks again against the live numbers.
             BudgetGuard::assertFits(array_values($lines));
@@ -108,21 +105,23 @@ class ExpenseDeclarationController extends Controller
             $monthly = $advanceRequest->budgetPlanDetail->monthlyBudgetPlan;
 
             // A kasbon for a specific expense type is declared under that same type;
-            // only an "Other Expense" kasbon may be split across any types.
-            $kasbonType = $advanceRequest->budgetPlanDetail->expense_type;
-            if ($kasbonType !== self::OPEN_KASBON_TYPE) {
-                $wrong = array_diff(array_keys($lines), [$kasbonType]);
+            // only an "Other Expense" (code OTHER) kasbon may be split across any types.
+            $kasbonTypeId = $advanceRequest->budgetPlanDetail->expense_type_id;
+            if ($kasbonTypeId !== \App\Models\ExpenseType::otherId()) {
+                $wrong = array_diff(array_keys($lines), [$kasbonTypeId]);
                 if ($wrong) {
+                    $kasbonType = $advanceRequest->budgetPlanDetail->expense_type;
                     throw ValidationException::withMessages([
-                        'lines' => "Kasbon {$advanceRequest->code} untuk {$kasbonType}, jadi deklarasinya hanya boleh {$kasbonType}. Hapus: ".implode(', ', $wrong).'.',
+                        'lines' => "Kasbon {$advanceRequest->code} untuk {$kasbonType}, jadi deklarasinya hanya boleh {$kasbonType}. Hapus: "
+                            .implode(', ', array_map(fn ($id) => \App\Models\ExpenseType::nameOf($id), $wrong)).'.',
                     ]);
                 }
             }
 
             // The budget was cut by the kasbon's own expense type, so every line
             // stays on the kasbon's detail; the line's type is kept for reporting.
-            foreach ($lines as $type => $line) {
-                $lines[$type]['detail'] = $advanceRequest->budgetPlanDetail;
+            foreach ($lines as $typeId => $line) {
+                $lines[$typeId]['detail'] = $advanceRequest->budgetPlanDetail;
             }
         }
 
@@ -135,11 +134,11 @@ class ExpenseDeclarationController extends Controller
             }
 
             $created = [];
-            foreach ($lines as $type => $line) {
+            foreach ($lines as $typeId => $line) {
                 $created[] = $this->createWithGeneratedCode([
                     'record_type' => $data['record_type'],
                     'budget_plan_detail_id' => $line['detail']->id,
-                    'expense_type' => $type,
+                    'expense_type_id' => $typeId,
                     'advance_request_id' => $withoutAdvance ? null : $data['advance_request_id'],
                     'work_id' => $workId,
                     'site_name' => $data['site_name'] ?? null,
