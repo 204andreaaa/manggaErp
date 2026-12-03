@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Erp\PurchaseOrder;
 
+use App\Models\Erp\AnnualBudgetPlan;
+use App\Models\Erp\BudgetPlanDetail;
 use App\Models\Erp\ErpApprovalConfig;
 use App\Models\Erp\ErpBudgetParent;
 use App\Models\Erp\ErpProduct;
@@ -10,10 +12,14 @@ use App\Models\Erp\ErpSubProject;
 use App\Models\Erp\ErpSupplier;
 use App\Models\Erp\ErpWarehouse;
 use App\Models\Erp\ErpWorkItem;
+use App\Models\Erp\MonthlyBudgetPlan;
 use App\Models\Erp\RequestForm;
 use App\Models\Erp\RequestFormItem;
+use App\Models\ExpenseType;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\BudgetRollupService;
+use App\Services\PurchaseOrderBudget;
 use Illuminate\Support\Str;
 use Tests\ErpTestCase;
 
@@ -41,13 +47,60 @@ abstract class PurchaseOrderTestCase extends ErpTestCase
         $parent = ErpBudgetParent::create(['budget_code' => 'BP-'.Str::random(6), 'name' => 'Budget Parent', 'total_budget' => $allocated, 'remaining_budget' => $allocated]);
         $sub = ErpSubProject::create(['budget_parent_id' => $parent->id, 'sub_project_code' => 'SP-'.Str::random(6), 'name' => 'Sub Project']);
 
-        return ErpWorkItem::create([
+        $wid = ErpWorkItem::create([
             'sub_project_id' => $sub->id,
             'wid_code' => $code,
             'name' => 'Work Item '.$code,
             'allocated_budget' => $allocated,
             'remaining_budget' => $remaining ?? $allocated,
         ]);
+        // POs draw from the WID's Materials plan of this month (plan = the WID budget)
+        $this->makeBudgetPlan($wid, $allocated);
+
+        return $wid;
+    }
+
+    /** Annual Plan (this year) -> Monthly Plan (this month) -> one detail of $type planned at $amount. */
+    protected function makeBudgetPlan(ErpWorkItem $wid, float $amount, string $area = 'Jakarta', string $workType = 'Fiber Optic', string $type = 'Materials', ?int $month = null): BudgetPlanDetail
+    {
+        $annual = AnnualBudgetPlan::where('work_item_id', $wid->id)->where('year', now()->year)
+            ->where('area', $area)->where('work_type', $workType)->first()
+            ?? AnnualBudgetPlan::create([
+                'code' => 'ABP-'.Str::random(8),
+                'budget_parent_id' => $wid->subProject->budget_parent_id,
+                'work_item_id' => $wid->id,
+                'year' => now()->year, 'area' => $area, 'work_type' => $workType, 'work_subtype' => null,
+                'currency' => 'IDR', 'budget_amount' => $amount * 12, 'remaining_budget' => $amount * 12,
+            ]);
+        $monthly = MonthlyBudgetPlan::create([
+            'code' => 'MBP-'.Str::random(8),
+            'annual_budget_plan_id' => $annual->id,
+            'year' => $annual->year, 'month' => $month ?? now()->month, 'unit' => 'Site', 'qty' => 1,
+            'revenue_plan' => 0, 'budget_amount' => $amount, 'remaining_budget' => $amount,
+        ]);
+        $detail = BudgetPlanDetail::create([
+            'code' => 'BPD-'.Str::random(8),
+            'monthly_budget_plan_id' => $monthly->id,
+            'expense_type_id' => ExpenseType::idOf($type), 'is_indirect' => false, 'amount' => $amount,
+        ]);
+        BudgetRollupService::recalculateDetail($detail->id);
+
+        return $detail->fresh();
+    }
+
+    /** The WID's Materials detail of this month (the first Annual Plan when it has several). */
+    protected function budgetDetail(ErpWorkItem $wid, string $type = 'Materials', ?int $month = null): BudgetPlanDetail
+    {
+        return BudgetPlanDetail::whereHas('monthlyBudgetPlan', fn ($m) => $m->where('month', $month ?? now()->month)
+                ->whereHas('annualBudgetPlan', fn ($a) => $a->where('work_item_id', $wid->id)->where('year', now()->year)))
+            ->where('expense_type_id', ExpenseType::idOf($type))
+            ->orderBy('id')->firstOrFail();
+    }
+
+    /** What the WID's Materials detail of this month has left (plan - booked/approved POs). */
+    protected function budgetLeft(ErpWorkItem $wid, ?int $month = null): float
+    {
+        return BudgetRollupService::detailRemaining($this->budgetDetail($wid, 'Materials', $month));
     }
 
     /**
@@ -63,8 +116,7 @@ abstract class PurchaseOrderTestCase extends ErpTestCase
             'requestor' => 'Requestor',
             'rf_date' => now()->toDateString(),
             'status' => 'Approved',
-            'expense_material_equipment' => true,
-            'expense_office' => false,
+            'expense_type_id' => ExpenseType::idOf('Materials'),
         ], $attributes));
 
         foreach ($items as $i => $item) {
@@ -74,6 +126,9 @@ abstract class PurchaseOrderTestCase extends ErpTestCase
                 'product_name' => $item['name'] ?? 'Item '.($i + 1),
                 'product_id_text' => $item['code'] ?? null,
                 'wid' => $item['wid'] ?? null,
+                'area' => $item['area'] ?? null,
+                'work_type' => $item['work_type'] ?? null,
+                'work_subtype' => $item['work_subtype'] ?? null,
                 'qty' => $item['qty'] ?? 1,
                 'unit_cost' => $item['unit_cost'] ?? 100_000,
                 'status' => 'Requested',
@@ -178,6 +233,13 @@ abstract class PurchaseOrderTestCase extends ErpTestCase
             $total += $line;
         }
         $po->update(['total_po_amount' => $total, 'tax' => 0, 'total_po_amount_with_tax' => $total, 'balance_amount' => $total]);
+
+        // like a submitted project PO, it holds its Budget Plan Detail (when the RF lines resolve to one)
+        $po = $po->fresh(['requestForm', 'items.requestFormItem']);
+        $plan = PurchaseOrderBudget::plan($po);
+        if ($plan['applies'] && !$plan['errors']) {
+            PurchaseOrderBudget::book($po, $plan);
+        }
 
         return $po->fresh('items');
     }

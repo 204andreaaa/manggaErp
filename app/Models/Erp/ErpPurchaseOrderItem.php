@@ -12,6 +12,7 @@ class ErpPurchaseOrderItem extends Model
     protected $fillable = [
         'purchase_order_id',
         'request_form_item_id',
+        'budget_plan_detail_id',
         'qty',
         'unit_cost',
         'tax',
@@ -27,6 +28,12 @@ class ErpPurchaseOrderItem extends Model
     public function requestFormItem()
     {
         return $this->belongsTo(RequestFormItem::class, 'request_form_item_id');
+    }
+
+    /** The Budget Plan Detail this line books (set when the PO is submitted, project RF only). */
+    public function budgetPlanDetail()
+    {
+        return $this->belongsTo(BudgetPlanDetail::class, 'budget_plan_detail_id')->withTrashed();
     }
 
     public function goodsReceiptItems()

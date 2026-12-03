@@ -13,6 +13,7 @@ class ErpPurchaseOrder extends Model
     protected $table = 'erp_purchase_orders';
 
     protected $fillable = [
+        'expense_type_id',
         'po_no',
         'request_form_id',
         'erp_warehouse_id',
@@ -41,13 +42,6 @@ class ErpPurchaseOrder extends Model
         'submitted_date',
         'approved_date',
         'rejected_date',
-        'expense_material_equipment',
-        'expense_material_subcon',
-        'expense_personnel',
-        'expense_transportation',
-        'expense_utilities',
-        'expense_office',
-        'expense_other',
         'project',
         'invoice_to',
         'attention_to',
@@ -70,14 +64,13 @@ class ErpPurchaseOrder extends Model
         'approved_date' => 'datetime',
         'rejected_date' => 'datetime',
         'verification_timestamp' => 'datetime',
-        'expense_material_equipment' => 'boolean',
-        'expense_material_subcon' => 'boolean',
-        'expense_personnel' => 'boolean',
-        'expense_transportation' => 'boolean',
-        'expense_utilities' => 'boolean',
-        'expense_office' => 'boolean',
-        'expense_other' => 'boolean',
     ];
+
+    /** Name of the master expense type (jenis biaya). */
+    public function getExpenseTypeNameAttribute(): ?string
+    {
+        return \App\Models\ExpenseType::nameOf($this->expense_type_id);
+    }
 
     public function requestForm()
     {

@@ -22,13 +22,6 @@ class PurchaseRequestController extends Controller
         abort_unless($requestForm->status === 'Approved', 403, 'PR hanya dapat dibuat dari Request Form yang sudah Approved.');
 
         $data = $request->validate([
-            'expense_material_equipment' => 'nullable|boolean',
-            'expense_material_subcon' => 'nullable|boolean',
-            'expense_transportation' => 'nullable|boolean',
-            'expense_personnel' => 'nullable|boolean',
-            'expense_office' => 'nullable|boolean',
-            'expense_other' => 'nullable|boolean',
-            'expense_utilities' => 'nullable|boolean',
             'items' => 'required|array|min:1',
             'items.*.request_form_item_id' => [
                 'required',
@@ -45,13 +38,8 @@ class PurchaseRequestController extends Controller
                 'requestor' => auth()->user()->name ?? 'System',
                 'pr_date' => now(),
                 'status' => 'Submitted',
-                'expense_material_equipment' => $request->boolean('expense_material_equipment'),
-                'expense_material_subcon' => $request->boolean('expense_material_subcon'),
-                'expense_transportation' => $request->boolean('expense_transportation'),
-                'expense_personnel' => $request->boolean('expense_personnel'),
-                'expense_office' => $request->boolean('expense_office'),
-                'expense_other' => $request->boolean('expense_other'),
-                'expense_utilities' => $request->boolean('expense_utilities'),
+                // jenis biaya ikut RF (satu jenis per RF)
+                'expense_type_id' => $requestForm->expense_type_id,
             ]);
 
             foreach ($data['items'] as $item) {

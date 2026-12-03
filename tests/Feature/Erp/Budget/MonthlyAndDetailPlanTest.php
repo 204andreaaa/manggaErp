@@ -113,7 +113,7 @@ class MonthlyAndDetailPlanTest extends ErpTestCase
         $update = fn (float $amount) => $this->put(route('erp.budget-plan-details.update', $office), ['expense_type_id' => \App\Models\ExpenseType::idOf('Office'), 'amount' => $amount]);
 
         $update(200001)->assertSessionHas('error'); // only 200k left besides Utilities
-        $update(59999)->assertSessionHas('error', 'Plan Office tidak boleh lebih kecil dari yang sudah terpakai kasbon/deklarasi (Rp 60.000).');
+        $update(59999)->assertSessionHas('error', 'Plan Office tidak boleh lebih kecil dari yang sudah terpakai kasbon/deklarasi/PO (Rp 60.000).');
         $this->assertSame(100000.0, (float) $office->fresh()->amount);
 
         $update(150000)->assertRedirect(route('erp.monthly-budget-plans.show', $monthly))->assertSessionHas('success');

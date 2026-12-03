@@ -36,8 +36,8 @@ class PurchaseOrderCreateTest extends PurchaseOrderTestCase
         $this->assertSame($buyer->id, $po->owner_id);
         $this->assertSame('Gudang Utama', $po->destination);
         $this->assertSame('PRJ-TEST', $po->project); // defaults to the RF project code
-        $this->assertTrue($po->expense_material_equipment);
-        $this->assertFalse($po->expense_office);
+        $this->assertSame(\App\Models\ExpenseType::idOf('Materials'), (int) $po->expense_type_id, 'expense type copied from the RF');
+        $this->assertSame('Materials', $po->expense_type_name);
         $this->assertEquals(1_100_000, $po->total_po_amount);
         $this->assertEquals(55_000, $po->tax);
         $this->assertEquals(1_155_000, $po->total_po_amount_with_tax);

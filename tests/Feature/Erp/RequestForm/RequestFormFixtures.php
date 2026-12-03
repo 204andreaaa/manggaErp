@@ -33,13 +33,23 @@ trait RequestFormFixtures
             'name' => 'Sub Project '.$suffix,
         ]);
 
-        return ErpWorkItem::create([
+        $wid = ErpWorkItem::create([
             'sub_project_id' => $sub->id,
             'wid_code' => $widCode ?? 'WID-'.$suffix,
             'name' => 'Work Item '.$suffix,
             'allocated_budget' => $budget,
             'remaining_budget' => $budget,
         ]);
+        // a project RF line names one of the WID's Annual Plans (this year)
+        \App\Models\Erp\AnnualBudgetPlan::create([
+            'code' => 'ABP-'.$suffix,
+            'budget_parent_id' => $parent->id,
+            'work_item_id' => $wid->id,
+            'year' => now()->year, 'area' => 'Jakarta', 'work_type' => 'Fiber Optic', 'work_subtype' => null,
+            'currency' => 'IDR', 'budget_amount' => $budget, 'remaining_budget' => $budget,
+        ]);
+
+        return $wid;
     }
 
     protected function itemPayload(array $overrides = []): array
@@ -48,6 +58,8 @@ trait RequestFormFixtures
             'product_name' => 'Kabel FO 24 Core',
             'product_id_text' => 'PRD-0001',
             'wid' => 'NON-PROJECT',
+            'area' => 'Jakarta',
+            'work_type' => 'Fiber Optic',
             'currency' => 'IDR',
             'unit_cost' => 10000,
             'qty' => 5,
@@ -67,7 +79,7 @@ trait RequestFormFixtures
             'priority' => 'Normal',
             'remark' => 'Need materials',
             'rf_date' => now()->format('Y-m-d'),
-            'expense_material_equipment' => 1,
+            'expense_type_id' => \App\Models\ExpenseType::idOf('Materials'),
             'items' => $items ?? [$this->itemPayload()],
         ], $overrides);
     }

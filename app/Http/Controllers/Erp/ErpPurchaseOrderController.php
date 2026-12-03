@@ -164,14 +164,8 @@ class ErpPurchaseOrderController extends Controller
             $po->payment_method = $data['payment_method'];
             $po->description = $data['description'];
             
-            // Pre-fill expense types from Request Form
-            $po->expense_material_equipment = $rf->expense_material_equipment;
-            $po->expense_material_subcon = $rf->expense_material_subcon;
-            $po->expense_personnel = $rf->expense_personnel;
-            $po->expense_transportation = $rf->expense_transportation;
-            $po->expense_utilities = $rf->expense_utilities;
-            $po->expense_office = $rf->expense_office;
-            $po->expense_other = $rf->expense_other;
+            // Jenis biaya ikut RF (satu jenis per RF)
+            $po->expense_type_id = $rf->expense_type_id;
 
             // Print related
             $po->project = $data['project'] ?? $rf->project_code;
@@ -460,7 +454,9 @@ class ErpPurchaseOrderController extends Controller
             'notesAttachments.user'
         ]);
 
-        return view('erp.purchase_orders.show', compact('purchaseOrder'));
+        $budget = \App\Services\PurchaseOrderBudget::summary($purchaseOrder);
+
+        return view('erp.purchase_orders.show', compact('purchaseOrder', 'budget'));
     }
 
     public function destroyAttachment(\App\Models\Erp\ErpNoteAttachment $attachment)
@@ -508,6 +504,12 @@ class ErpPurchaseOrderController extends Controller
             if ($poVerifConfig && !$purchaseOrder->verified_by_id) {
                 $verifierName = $poVerifConfig->user?->name ?? 'Verifikator PO';
                 return redirect()->back()->with('error', "PO harus diverifikasi oleh {$verifierName} atau Superadmin terlebih dahulu sebelum di-submit.");
+            }
+
+            // PO Project memesan (booking) Budget Plan Detail sejak di-submit; kalau sisa tidak cukup, ditolak.
+            $budget = \App\Services\PurchaseOrderBudget::plan($purchaseOrder, true);
+            if ($budgetError = \App\Services\PurchaseOrderBudget::submitError($budget)) {
+                return redirect()->back()->with('error', $budgetError);
             }
 
             // Setiap submit membuat putaran (round) approval baru dari level 1.
@@ -567,6 +569,7 @@ class ErpPurchaseOrderController extends Controller
                 'submitted_date' => now(),
                 'rejected_date' => null,
             ]);
+            \App\Services\PurchaseOrderBudget::book($purchaseOrder, $budget);
 
             \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
 
@@ -642,11 +645,15 @@ class ErpPurchaseOrderController extends Controller
                     $nextApproval->update(['status' => 'Pending']);
                     \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
                 } else {
+                    if ($budgetError = \App\Services\PurchaseOrderBudget::approveError($purchaseOrder)) {
+                        DB::rollBack();
+                        return redirect()->back()->with('error', $budgetError);
+                    }
                     $purchaseOrder->update([
                         'status' => 'Approved',
                         'approved_date' => now(),
                     ]);
-                    $this->deductBudget($purchaseOrder);
+                    \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
                     $this->generatePaymentAdvices($purchaseOrder);
                     \App\Models\Erp\ErpProduct::syncProductsFromPo($purchaseOrder);
 
@@ -691,11 +698,15 @@ class ErpPurchaseOrderController extends Controller
                 return redirect()->back()->with('error', 'Anda tidak dapat menyetujui PO yang Anda ajukan sendiri.');
             }
 
+            if ($budgetError = \App\Services\PurchaseOrderBudget::approveError($purchaseOrder)) {
+                DB::rollBack();
+                return redirect()->back()->with('error', $budgetError);
+            }
             $purchaseOrder->update([
                 'status' => 'Approved',
                 'approved_date' => now(),
             ]);
-            $this->deductBudget($purchaseOrder);
+            \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
             $this->generatePaymentAdvices($purchaseOrder);
             \App\Models\Erp\ErpProduct::syncProductsFromPo($purchaseOrder);
 
@@ -841,6 +852,7 @@ class ErpPurchaseOrderController extends Controller
                     'verified_by_id' => null,
                     'verification_timestamp' => null,
                 ]);
+                \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
 
                 \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
 
@@ -892,6 +904,7 @@ class ErpPurchaseOrderController extends Controller
                 'verification_timestamp' => null,
                 'description' => $purchaseOrder->description . "\nRejection Reason: " . $request->input('comments'),
             ]);
+            \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
 
             foreach (array_unique($affectedProductIds) as $pId) {
                 \App\Models\Erp\ErpProduct::syncBuyingPriceFromLatestApprovedPo($pId);
@@ -1013,10 +1026,6 @@ class ErpPurchaseOrderController extends Controller
 
         \Illuminate\Support\Facades\DB::beginTransaction();
         try {
-            if ($purchaseOrder->status === 'Approved') {
-                $this->refundBudget($purchaseOrder);
-            }
-
             $purchaseOrder->approvals()->delete();
 
             foreach ($purchaseOrder->paymentAdvices as $pa) {
@@ -1033,6 +1042,8 @@ class ErpPurchaseOrderController extends Controller
                 'gr' => false,
                 'payment_closed' => false,
             ]);
+            // Draft tidak memegang budget: booking / realisasinya kembali ke Plan Detail
+            \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
 
             \App\Models\Erp\ErpProduct::syncProductsFromPo($purchaseOrder);
 
@@ -1100,11 +1111,6 @@ class ErpPurchaseOrderController extends Controller
             if ($p) $affectedProductIds[] = $p->id;
         }
 
-        // If PO was previously approved, refund the budget
-        if ($purchaseOrder->status === 'Approved') {
-            $this->refundBudget($purchaseOrder);
-        }
-
         // Also cancel any pending approvals
         $purchaseOrder->approvals()->whereIn('status', ['Pending', 'Waiting'])->update(['status' => 'Cancelled']);
 
@@ -1115,6 +1121,8 @@ class ErpPurchaseOrderController extends Controller
             'status' => 'Cancelled',
             'rejected_date' => now(), // track cancellation timestamp
         ]);
+        // Cancelled tidak memegang budget: booking / realisasinya kembali ke Plan Detail
+        \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
 
         foreach (array_unique($affectedProductIds) as $pId) {
             \App\Models\Erp\ErpProduct::syncBuyingPriceFromLatestApprovedPo($pId);
@@ -1123,59 +1131,5 @@ class ErpPurchaseOrderController extends Controller
         \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
 
         return redirect()->back()->with('success', 'Purchase Order has been cancelled successfully, and the budget has been refunded.');
-    }
-
-    private function deductBudget(ErpPurchaseOrder $purchaseOrder)
-    {
-        $purchaseOrder->load(['items.requestFormItem', 'requestForm']);
-        $rf = $purchaseOrder->requestForm;
-
-        foreach ($purchaseOrder->items as $poItem) {
-            $rfItem = $poItem->requestFormItem;
-            $itemCost = $poItem->total_cost ?: (($poItem->qty * $poItem->unit_cost) + ($poItem->tax ?? 0));
-            
-            $workItem = null;
-            if ($rfItem && $rfItem->work_item_id) {
-                $workItem = \App\Models\Erp\ErpWorkItem::find($rfItem->work_item_id);
-            } elseif ($rfItem && $rfItem->wid) {
-                $workItem = \App\Models\Erp\ErpWorkItem::where('wid_code', $rfItem->wid)->first();
-            } elseif ($rf && $rf->work_item_id) {
-                $workItem = \App\Models\Erp\ErpWorkItem::find($rf->work_item_id);
-            } elseif ($rf && $rf->project_code) {
-                $workItem = \App\Models\Erp\ErpWorkItem::where('wid_code', $rf->project_code)->first();
-            }
-
-            if ($workItem) {
-                $workItem->remaining_budget = max(0, $workItem->remaining_budget - $itemCost);
-                $workItem->save();
-            }
-        }
-    }
-
-    private function refundBudget(ErpPurchaseOrder $purchaseOrder)
-    {
-        $purchaseOrder->load(['items.requestFormItem', 'requestForm']);
-        $rf = $purchaseOrder->requestForm;
-
-        foreach ($purchaseOrder->items as $poItem) {
-            $rfItem = $poItem->requestFormItem;
-            $itemCost = $poItem->total_cost ?: (($poItem->qty * $poItem->unit_cost) + ($poItem->tax ?? 0));
-
-            $workItem = null;
-            if ($rfItem && $rfItem->work_item_id) {
-                $workItem = \App\Models\Erp\ErpWorkItem::find($rfItem->work_item_id);
-            } elseif ($rfItem && $rfItem->wid) {
-                $workItem = \App\Models\Erp\ErpWorkItem::where('wid_code', $rfItem->wid)->first();
-            } elseif ($rf && $rf->work_item_id) {
-                $workItem = \App\Models\Erp\ErpWorkItem::find($rf->work_item_id);
-            } elseif ($rf && $rf->project_code) {
-                $workItem = \App\Models\Erp\ErpWorkItem::where('wid_code', $rf->project_code)->first();
-            }
-
-            if ($workItem) {
-                $workItem->remaining_budget = min($workItem->allocated_budget, $workItem->remaining_budget + $itemCost);
-                $workItem->save();
-            }
-        }
     }
 }

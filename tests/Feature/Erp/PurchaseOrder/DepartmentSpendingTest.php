@@ -15,6 +15,7 @@ class DepartmentSpendingTest extends PurchaseOrderTestCase
             'record_type' => 'non_project',
             'priority' => 'Normal',
             'rf_date' => now()->format('Y-m-d'),
+            'expense_type_id' => \App\Models\ExpenseType::idOf('Office'),
             'items' => [[
                 'product_name' => 'Kertas A4', 'currency' => 'IDR', 'unit_cost' => 50_000, 'qty' => 2, 'status' => 'Requested',
             ]],
@@ -37,8 +38,10 @@ class DepartmentSpendingTest extends PurchaseOrderTestCase
         $this->assertSame(0, RequestForm::count());
 
         // project RFs don't need one
+        $this->makeWorkItem(10_000_000, null, 'WID-X');
         $this->store($user, ['record_type' => 'project', 'project_code' => 'SP-X', 'items' => [[
-            'product_name' => 'Kabel', 'wid' => 'WID-X', 'currency' => 'IDR', 'unit_cost' => 1, 'qty' => 1, 'status' => 'Requested',
+            'product_name' => 'Kabel', 'wid' => 'WID-X', 'area' => 'Jakarta', 'work_type' => 'Fiber Optic',
+            'currency' => 'IDR', 'unit_cost' => 1, 'qty' => 1, 'status' => 'Requested',
         ]]])->assertSessionHasNoErrors();
         $this->assertNull(RequestForm::first()->department_id);
     }

@@ -269,28 +269,14 @@
             <div class="bg-warning bg-opacity-10 rounded p-1">
               <i class="bx bx-purchase-tag text-warning fs-5"></i>
             </div>
-            <h6 class="fw-bold mb-0 text-dark">Expense Categories / Jenis Pengeluaran</h6>
+            <h6 class="fw-bold mb-0 text-dark">Jenis Biaya</h6>
           </div>
 
           <div class="expense-box">
-            <div class="row g-3">
-              @foreach([
-                'expense_material_equipment' => 'Material-Equipment',
-                'expense_material_subcon' => 'Material-Subcon',
-                'expense_transportation' => 'Transportation & Telecommunication',
-                'expense_personnel' => 'Personnel',
-                'expense_office' => 'Office',
-                'expense_other' => 'Other Expense',
-                'expense_utilities' => 'Utilities',
-              ] as $field => $label)
-                <div class="col-md-4 col-sm-6">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" disabled @checked($rf->{$field})>
-                    <label class="form-check-label fw-medium text-secondary">{{ $label }}</label>
-                  </div>
-                </div>
-              @endforeach
-            </div>
+            <span class="badge bg-label-warning fs-6">{{ $rf->expense_type_name ?? 'Belum dipilih' }}</span>
+            @if($rf->record_type === 'project')
+              <div class="form-text mt-2">PO dari RF ini memotong Budget Plan Detail jenis ini (WID + Area / Jenis Pekerjaan tiap line, bulan tanggal PO).</div>
+            @endif
           </div>
         </div>
       </div>
@@ -343,7 +329,11 @@
                       </div>
                     @endif
                   </td>
-                  <td>{{ $item->wid ?: '-' }}</td>
+                  <td>{{ $item->wid ?: '-' }}
+                    @if($item->area)
+                      <div class="text-muted small">{{ $item->area }} / {{ $item->work_type }}{{ $item->work_subtype ? ' / '.$item->work_subtype : '' }}</div>
+                    @endif
+                  </td>
                   <td>{{ $item->currency }}</td>
                   <td class="text-end fw-semibold">{{ number_format((float) $item->qty, 2, ',', '.') }}</td>
                   <td class="text-end text-muted">{{ number_format((float) $item->qty_fulfilled, 2, ',', '.') }}</td>
@@ -835,24 +825,10 @@
         <div class="modal-body p-4 bg-white">
           {{-- Expense Categories --}}
           <div class="mb-4">
-            <label class="form-label fw-bold text-dark mb-2">Jenis Pengeluaran (Expense Categories)</label>
-            <div class="row g-2 p-3 bg-light rounded-3 border">
-              @foreach([
-                'expense_material_equipment' => 'Material-Equipment',
-                'expense_material_subcon' => 'Material-Subcon',
-                'expense_transportation' => 'Transportation & Telecommunication',
-                'expense_personnel' => 'Personnel',
-                'expense_office' => 'Office',
-                'expense_other' => 'Other Expense',
-                'expense_utilities' => 'Utilities',
-              ] as $field => $label)
-                <div class="col-md-4 col-sm-6">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="{{ $field }}" value="1" id="pr_{{ $field }}" @checked($rf->{$field})>
-                    <label class="form-check-label small fw-medium" for="pr_{{ $field }}">{{ $label }}</label>
-                  </div>
-                </div>
-              @endforeach
+            <label class="form-label fw-bold text-dark mb-2">Jenis Biaya</label>
+            <div class="p-3 bg-light rounded-3 border">
+              <span class="badge bg-label-warning">{{ $rf->expense_type_name ?? 'Belum dipilih' }}</span>
+              <span class="text-muted small ms-2">mengikuti RF</span>
             </div>
           </div>
 

@@ -80,6 +80,7 @@
               <th>Expense Type</th>
               <th class="text-center">Indirect</th>
               <th class="text-end">Actual Advance Request</th>
+              <th class="text-end" title="PO Project yang sudah Approved; sudah termasuk di Actual Expense Amount">Actual PO</th>
               <th class="text-end">Actual Expense Amount</th>
               <th class="text-end">Amount</th>
               <th class="text-end">Total Expense Plan</th>
@@ -97,6 +98,7 @@
                 <td>{{ $d->expense_type }}</td>
                 <td class="text-center">@if($d->is_indirect)<i class="bx bx-check"></i>@endif</td>
                 <td class="text-end">{{ $money($d->actual_advance_request) }}</td>
+                <td class="text-end">{{ $money($d->actual_purchase_order) }}</td>
                 <td class="text-end {{ $detailOver ? 'text-danger fw-bold' : '' }}">{{ $money($d->actual_expense_amount) }}@if($detailOver) <i class="bx bx-error-circle" title="Over Budget"></i>@endif</td>
                 <td class="text-end">{{ $money($d->amount) }}</td>
                 <td class="text-end">{{ $money($d->total_expense_plan) }}</td>

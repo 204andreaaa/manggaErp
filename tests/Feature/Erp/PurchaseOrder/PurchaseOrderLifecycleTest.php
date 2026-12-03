@@ -139,35 +139,25 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->assertCount(2, $po->items);
     }
 
-    public function test_cancelling_an_approved_po_refunds_the_wid_budget(): void
+    public function test_cancelling_an_approved_po_gives_its_plan_detail_budget_back(): void
     {
         $po = $this->approvedPo();
-        $this->assertEquals(8_900_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(8_900_000, $this->budgetLeft($this->wid));
 
         $this->actingInProject($this->admin)->post(route('erp.purchase-orders.cancel', $po))->assertSessionHas('success');
 
         $po->refresh();
         $this->assertSame('Cancelled', $po->status);
         $this->assertNotNull($po->rejected_date);
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
         foreach ($this->rf->items as $item) {
             $this->assertNotSame('Ordered', $item->fresh()->status, 'RF items are released on cancel');
         }
 
-        // cancelling twice does not refund twice
-        $this->wid->update(['remaining_budget' => 5_000_000]);
+        // cancelling twice changes nothing
         $this->post(route('erp.purchase-orders.cancel', $po))->assertSessionHas('error');
-        $this->assertEquals(5_000_000, $this->wid->fresh()->remaining_budget);
-    }
-
-    public function test_refund_never_exceeds_the_allocated_budget(): void
-    {
-        $po = $this->approvedPo();
-        $this->wid->update(['remaining_budget' => 9_500_000]);
-
-        $this->actingInProject($this->admin)->post(route('erp.purchase-orders.cancel', $po));
-
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
+        $this->assertEquals(0, $this->budgetDetail($this->wid)->fresh()->actual_purchase_order);
     }
 
     public function test_cancelling_a_submitted_po_cancels_open_steps_without_touching_budget(): void
@@ -182,7 +172,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->assertSame('Cancelled', $po->fresh()->status);
         $this->assertSame(0, $po->approvals()->whereIn('status', ['Pending', 'Waiting'])->count());
         $this->assertSame(2, $po->approvals()->where('status', 'Cancelled')->count());
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
     }
 
     public function test_only_superadmin_can_cancel(): void
@@ -194,7 +184,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         }
 
         $this->assertSame('Approved', $po->fresh()->status);
-        $this->assertEquals(8_900_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(8_900_000, $this->budgetLeft($this->wid));
     }
 
     public function test_cancel_releases_rf_items_back_to_requested(): void
@@ -220,7 +210,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
             ->assertSee('Pipa PVC');
     }
 
-    public function test_unlock_returns_an_approved_po_to_draft_and_refunds_the_budget(): void
+    public function test_unlock_returns_an_approved_po_to_draft_and_gives_the_budget_back(): void
     {
         $po = $this->approvedPo();
         $this->assertSame(1, ErpPaymentAdvice::where('erp_purchase_order_id', $po->id)->count());
@@ -235,7 +225,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->assertNull($po->approved_date);
         $this->assertSame(0, $po->approvals()->count());
         $this->assertSame(0, ErpPaymentAdvice::where('erp_purchase_order_id', $po->id)->count());
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
     }
 
     public function test_unlock_is_refused_once_goods_were_received(): void
@@ -246,7 +236,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->actingInProject($this->admin)->post(route('erp.purchase-orders.unlock', $po))->assertSessionHas('error');
 
         $this->assertSame('Approved', $po->fresh()->status);
-        $this->assertEquals(8_900_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(8_900_000, $this->budgetLeft($this->wid));
     }
 
     public function test_superadmin_deletes_a_po_and_its_rf_items_are_requested_again(): void
@@ -275,11 +265,11 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->delete(route('erp.purchase-orders.destroy', $po))->assertSessionHas('error');
 
         $this->assertNotNull($po->fresh());
-        $this->assertEquals(8_900_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(8_900_000, $this->budgetLeft($this->wid));
 
         // cancelling is the way out, and it gives the budget back
         $this->post(route('erp.purchase-orders.cancel', $po))->assertSessionHas('success');
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
     }
 
     public function test_po_verification_config_blocks_submit_until_the_verifier_verifies(): void
@@ -401,7 +391,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
             ->assertSessionHas('error', 'PO tidak dapat di-cancel karena sudah ada Goods Receipt (penerimaan barang).');
 
         $this->assertSame('Approved', $po->fresh()->status);
-        $this->assertEquals(8_900_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(8_900_000, $this->budgetLeft($this->wid));
         $this->get(route('erp.purchase-orders.show', $po))->assertOk()->assertSee('sudah ada Goods Receipt', false);
     }
 
@@ -417,7 +407,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
 
         $this->assertSame('Approved', $po->fresh()->status);
         $this->assertNotSame('Cancelled', $pa->fresh()->status);
-        $this->assertEquals(8_900_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(8_900_000, $this->budgetLeft($this->wid));
     }
 
     public function test_cancel_is_refused_for_a_draft_termin_that_has_approval_history(): void
@@ -442,7 +432,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->assertSame('Cancelled', $po->fresh()->status);
         $this->assertSame('Cancelled', $pa->fresh()->status);
         $this->assertSame(0, $pa->details()->where('approval_status', '!=', 'Cancelled')->count());
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
         foreach ($this->rf->items as $item) {
             $this->assertSame('Requested', $item->fresh()->status);
         }

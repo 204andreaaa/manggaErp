@@ -91,7 +91,7 @@ class BudgetPlanDetailController extends Controller
         $used = (float) $budgetPlanDetail->total_expense_plan - (float) $budgetPlanDetail->remaining_budget;
         $error = $this->monthlyShortfall($monthly, $newTotal, $budgetPlanDetail->id)
             ?? ($newTotal + 0.005 < $used
-                ? "Plan {$budgetPlanDetail->expense_type} tidak boleh lebih kecil dari yang sudah terpakai kasbon/deklarasi (Rp ".BudgetGuard::money($used).').'
+                ? "Plan {$budgetPlanDetail->expense_type} tidak boleh lebih kecil dari yang sudah terpakai kasbon/deklarasi/PO (Rp ".BudgetGuard::money($used).').'
                 : null);
         if ($error) {
             return redirect()->back()->withInput()->with('error', $error);

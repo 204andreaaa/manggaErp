@@ -13,6 +13,7 @@ class RequestForm extends Model
     use SoftDeletes;
 
     protected $fillable = [
+        'expense_type_id',
         'created_by_id',
         'rf_no',
         'record_type',
@@ -31,13 +32,6 @@ class RequestForm extends Model
         'status',
         'total_amount',
         'template_name',
-        'expense_material_equipment',
-        'expense_material_subcon',
-        'expense_transportation',
-        'expense_personnel',
-        'expense_office',
-        'expense_other',
-        'expense_utilities',
         'rf_for',
         'is_project',
         'work_item_id',
@@ -47,15 +41,14 @@ class RequestForm extends Model
         'rf_internal_do' => 'boolean',
         'rf_date' => 'date',
         'total_amount' => 'integer',
-        'expense_material_equipment' => 'boolean',
-        'expense_material_subcon' => 'boolean',
-        'expense_transportation' => 'boolean',
-        'expense_personnel' => 'boolean',
-        'expense_office' => 'boolean',
-        'expense_other' => 'boolean',
-        'expense_utilities' => 'boolean',
         'is_project' => 'boolean',
     ];
+
+    /** Name of the master expense type (jenis biaya). */
+    public function getExpenseTypeNameAttribute(): ?string
+    {
+        return \App\Models\ExpenseType::nameOf($this->expense_type_id);
+    }
 
     public function workItem()
     {
@@ -93,7 +86,7 @@ class RequestForm extends Model
     /**
      * Why this RF may not be deleted (null = it may). Once a PO exists the RF is part of
      * the purchase record, so every PO has to be cancelled first; cancelling is what
-     * returns the WID budget and is itself refused after goods receipt or payment.
+     * returns its booked budget and is itself refused after goods receipt or payment.
      */
     public function deleteBlockReason(): ?string
     {

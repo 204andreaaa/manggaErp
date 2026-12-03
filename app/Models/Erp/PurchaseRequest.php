@@ -13,30 +13,23 @@ class PurchaseRequest extends Model
     protected $table = 'erp_purchase_requests';
 
     protected $fillable = [
+        'expense_type_id',
         'pr_no',
         'request_form_id',
         'requestor',
         'pr_date',
         'status',
-        'expense_material_equipment',
-        'expense_material_subcon',
-        'expense_transportation',
-        'expense_personnel',
-        'expense_office',
-        'expense_other',
-        'expense_utilities',
     ];
 
     protected $casts = [
         'pr_date' => 'date',
-        'expense_material_equipment' => 'boolean',
-        'expense_material_subcon' => 'boolean',
-        'expense_transportation' => 'boolean',
-        'expense_personnel' => 'boolean',
-        'expense_office' => 'boolean',
-        'expense_other' => 'boolean',
-        'expense_utilities' => 'boolean',
     ];
+
+    /** Name of the master expense type (jenis biaya). */
+    public function getExpenseTypeNameAttribute(): ?string
+    {
+        return \App\Models\ExpenseType::nameOf($this->expense_type_id);
+    }
 
     public function requestForm()
     {

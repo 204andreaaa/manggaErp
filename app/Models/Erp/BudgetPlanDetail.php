@@ -22,6 +22,7 @@ class BudgetPlanDetail extends Model
         'actual_advance_request',
         'actual_expense_with_advance',
         'actual_expense_without_advance',
+        'actual_purchase_order',
         'actual_expense_amount',
         'remaining_budget',
         'description',
@@ -34,6 +35,7 @@ class BudgetPlanDetail extends Model
         'actual_advance_request' => 'decimal:2',
         'actual_expense_with_advance' => 'decimal:2',
         'actual_expense_without_advance' => 'decimal:2',
+        'actual_purchase_order' => 'decimal:2',
         'actual_expense_amount' => 'decimal:2',
         'remaining_budget' => 'decimal:2',
     ];
@@ -57,5 +59,11 @@ class BudgetPlanDetail extends Model
     public function expenseDeclarations()
     {
         return $this->hasMany(ExpenseDeclaration::class, 'budget_plan_detail_id');
+    }
+
+    /** PO lines booked on this detail (any PO status; filter by the PO's status). */
+    public function purchaseOrderItems()
+    {
+        return $this->hasMany(ErpPurchaseOrderItem::class, 'budget_plan_detail_id');
     }
 }

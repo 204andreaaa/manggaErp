@@ -35,7 +35,7 @@ class PurchaseRequestTest extends ErpTestCase
         $a = $rf->items->firstWhere('product_name', 'A');
         $b = $rf->items->firstWhere('product_name', 'B');
 
-        $this->postPr($logistik, $rf, [$this->line($a, 4), $this->line($b, 4)], ['expense_transportation' => 1])
+        $this->postPr($logistik, $rf, [$this->line($a, 4), $this->line($b, 4)])
             ->assertRedirect(route('erp.request-form.show', $rf))
             ->assertSessionHas('success');
 
@@ -43,7 +43,7 @@ class PurchaseRequestTest extends ErpTestCase
         $this->assertSame($rf->id, (int) $pr->request_form_id);
         $this->assertSame('Submitted', $pr->status);
         $this->assertSame($logistik->name, $pr->requestor);
-        $this->assertTrue($pr->expense_transportation);
+        $this->assertSame((int) $rf->expense_type_id, (int) $pr->expense_type_id, 'the PR takes the RF\'s expense type');
         $this->assertMatchesRegularExpression('/^PR-\d{4}-\d{2}-00001$/', $pr->pr_no);
         $this->assertCount(2, $pr->items);
 

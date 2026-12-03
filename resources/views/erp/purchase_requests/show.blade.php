@@ -149,28 +149,11 @@
           <div class="bg-warning bg-opacity-10 rounded p-1">
             <i class="bx bx-purchase-tag text-warning fs-5"></i>
           </div>
-          <h6 class="fw-bold mb-0 text-dark">Expense Categories / Jenis Pengeluaran</h6>
+          <h6 class="fw-bold mb-0 text-dark">Jenis Biaya</h6>
         </div>
 
         <div class="border rounded-3 p-3 bg-light">
-          <div class="row g-3">
-            @foreach([
-              'expense_material_equipment' => 'Material-Equipment',
-              'expense_material_subcon' => 'Material-Subcon',
-              'expense_transportation' => 'Transportation & Telecommunication',
-              'expense_personnel' => 'Personnel',
-              'expense_office' => 'Office',
-              'expense_other' => 'Other Expense',
-              'expense_utilities' => 'Utilities',
-            ] as $field => $label)
-              <div class="col-md-4 col-sm-6">
-                <div class="form-check">
-                  <input class="form-check-input" type="checkbox" disabled @checked($purchaseRequest->{$field})>
-                  <label class="form-check-label fw-medium text-secondary">{{ $label }}</label>
-                </div>
-              </div>
-            @endforeach
-          </div>
+          <span class="badge bg-label-warning fs-6">{{ $purchaseRequest->expense_type_name ?? 'Belum dipilih' }}</span>
         </div>
       </div>
 

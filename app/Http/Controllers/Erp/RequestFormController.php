@@ -121,7 +121,7 @@ class RequestFormController extends Controller
             'subProjects' => $subProjects,
             'workItems' => $workItems,
             'vehicles' => $this->vehicleOptions(),
-        ] + $this->departmentFormData());
+        ] + $this->departmentFormData() + $this->budgetFormData());
     }
 
     /**
@@ -151,6 +151,9 @@ class RequestFormController extends Controller
             'product_name' => $item->product_name,
             'product_id_text' => $item->product_id_text,
             'wid' => $item->wid,
+            'area' => $item->area,
+            'work_type' => $item->work_type,
+            'work_subtype' => $item->work_subtype,
             'currency' => $item->currency,
             'status' => 'Requested',
             'qty' => (string) $item->qty,
@@ -179,7 +182,7 @@ class RequestFormController extends Controller
             'vehicles' => $this->vehicleOptions($requestForm),
             'cloneFrom' => $requestForm,
             'cloneItems' => $cloneItems,
-        ] + $this->departmentFormData());
+        ] + $this->departmentFormData() + $this->budgetFormData());
     }
 
     public function store(Request $request)
@@ -196,17 +199,14 @@ class RequestFormController extends Controller
             'long_remark' => ['nullable', 'string'],
             'recommend_supplier' => ['nullable', 'max:200'],
             'rf_date' => ['required', 'date'],
-            'expense_material_equipment' => ['nullable', 'boolean'],
-            'expense_material_subcon' => ['nullable', 'boolean'],
-            'expense_transportation' => ['nullable', 'boolean'],
-            'expense_personnel' => ['nullable', 'boolean'],
-            'expense_office' => ['nullable', 'boolean'],
-            'expense_other' => ['nullable', 'boolean'],
-            'expense_utilities' => ['nullable', 'boolean'],
+            'expense_type_id' => $this->expenseTypeRule(),
             'items' => ['nullable', 'array'],
             'items.*.product_name' => ['required', 'max:180'],
             'items.*.product_id_text' => ['nullable', 'max:80'],
             'items.*.wid' => ['nullable', 'required_if:record_type,project', 'max:80'],
+            'items.*.area' => ['nullable', 'required_if:record_type,project', 'max:255'],
+            'items.*.work_type' => ['nullable', 'required_if:record_type,project', 'max:255'],
+            'items.*.work_subtype' => ['nullable', 'max:255'],
             'items.*.currency' => ['required', 'max:10'],
             'items.*.original_total_cost' => ['nullable', 'numeric', 'min:0'],
             'items.*.actual_cost' => ['nullable', 'numeric', 'min:0'],
@@ -225,13 +225,17 @@ class RequestFormController extends Controller
             'attachments.*' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
         ], [
             'items.*.wid.required_if' => 'WID wajib dipilih untuk setiap item pada RF Project.',
+            'items.*.area.required_if' => 'Area / Jenis Pekerjaan (Annual Plan WID) wajib dipilih untuk setiap item pada RF Project.',
+            'items.*.work_type.required_if' => 'Area / Jenis Pekerjaan (Annual Plan WID) wajib dipilih untuk setiap item pada RF Project.',
+            'expense_type_id.required' => 'Jenis Biaya wajib dipilih.',
         ] + self::VEHICLE_MESSAGES);
         $this->assertVehicleLines($data['items'] ?? []);
+        $this->assertBudgetLines($data);
 
         $department = $this->resolveDepartment($request, $data['record_type']);
 
         $rf = DB::transaction(function () use ($request, $data, $department) {
-            $items = collect($data['items'] ?? [])->map(function (array $item) {
+            $items = collect($data['items'] ?? [])->map(function (array $item) use ($data) {
                 $qty = (float) $item['qty'];
                 $unitCost = (int) ($item['unit_cost'] ?? 0);
                 $actualCost = (int) ($item['actual_cost'] ?? 0);
@@ -257,7 +261,7 @@ class RequestFormController extends Controller
                     'within_budget' => ! empty($item['within_budget']),
                     'status' => $item['status'],
                     'remark' => $item['remark'] ?? null,
-                ] + $this->vehicleFields($item);
+                ] + $this->vehicleFields($item) + $this->budgetFields($data['record_type'], $item);
             });
 
             $rf = RequestForm::create($department + [
@@ -274,13 +278,7 @@ class RequestFormController extends Controller
                 'rf_date' => $data['rf_date'],
                 'status' => 'Draft',
                 'total_amount' => $items->sum('original_total_cost'),
-                'expense_material_equipment' => $request->boolean('expense_material_equipment'),
-                'expense_material_subcon' => $request->boolean('expense_material_subcon'),
-                'expense_transportation' => $request->boolean('expense_transportation'),
-                'expense_personnel' => $request->boolean('expense_personnel'),
-                'expense_office' => $request->boolean('expense_office'),
-                'expense_other' => $request->boolean('expense_other'),
-                'expense_utilities' => $request->boolean('expense_utilities'),
+                'expense_type_id' => (int) $data['expense_type_id'],
             ]);
 
             $items->values()->each(function (array $item, int $index) use ($rf) {
@@ -347,7 +345,7 @@ class RequestFormController extends Controller
             'subProjects' => $subProjects,
             'workItems' => $workItems,
             'vehicles' => $this->vehicleOptions($requestForm),
-        ] + $this->departmentFormData());
+        ] + $this->departmentFormData() + $this->budgetFormData($requestForm->expense_type_id));
     }
 
     public function update(Request $request, RequestForm $requestForm)
@@ -365,18 +363,15 @@ class RequestFormController extends Controller
             'long_remark' => ['nullable', 'string'],
             'recommend_supplier' => ['nullable', 'max:200'],
             'rf_date' => ['required', 'date'],
-            'expense_material_equipment' => ['nullable', 'boolean'],
-            'expense_material_subcon' => ['nullable', 'boolean'],
-            'expense_transportation' => ['nullable', 'boolean'],
-            'expense_personnel' => ['nullable', 'boolean'],
-            'expense_office' => ['nullable', 'boolean'],
-            'expense_other' => ['nullable', 'boolean'],
-            'expense_utilities' => ['nullable', 'boolean'],
+            'expense_type_id' => $this->expenseTypeRule($requestForm->expense_type_id),
             'items' => ['nullable', 'array'],
             'items.*.id' => ['nullable', 'exists:request_form_items,id'],
             'items.*.product_name' => ['required', 'max:180'],
             'items.*.product_id_text' => ['nullable', 'max:80'],
             'items.*.wid' => ['nullable', 'required_if:record_type,project', 'max:80'],
+            'items.*.area' => ['nullable', 'required_if:record_type,project', 'max:255'],
+            'items.*.work_type' => ['nullable', 'required_if:record_type,project', 'max:255'],
+            'items.*.work_subtype' => ['nullable', 'max:255'],
             'items.*.currency' => ['required', 'max:10'],
             'items.*.original_total_cost' => ['nullable', 'numeric', 'min:0'],
             'items.*.actual_cost' => ['nullable', 'numeric', 'min:0'],
@@ -393,13 +388,17 @@ class RequestFormController extends Controller
             'notes.*' => ['nullable', 'string'],
         ], [
             'items.*.wid.required_if' => 'WID wajib dipilih untuk setiap item pada RF Project.',
+            'items.*.area.required_if' => 'Area / Jenis Pekerjaan (Annual Plan WID) wajib dipilih untuk setiap item pada RF Project.',
+            'items.*.work_type.required_if' => 'Area / Jenis Pekerjaan (Annual Plan WID) wajib dipilih untuk setiap item pada RF Project.',
+            'expense_type_id.required' => 'Jenis Biaya wajib dipilih.',
         ] + self::VEHICLE_MESSAGES);
         $this->assertVehicleLines($data['items'] ?? []);
+        $this->assertBudgetLines($data);
 
         $department = $this->resolveDepartment($request, $data['record_type'], $requestForm);
 
         DB::transaction(function () use ($request, $data, $requestForm, $department) {
-            $itemsData = collect($data['items'] ?? [])->map(function (array $item) {
+            $itemsData = collect($data['items'] ?? [])->map(function (array $item) use ($data) {
                 $qty = (float) $item['qty'];
                 $unitCost = (int) ($item['unit_cost'] ?? 0);
                 $actualCost = (int) ($item['actual_cost'] ?? 0);
@@ -417,7 +416,7 @@ class RequestFormController extends Controller
                     'qty' => $qty,
                     'qty_fulfilled' => (float) ($item['qty_fulfilled'] ?? 0),
                     'within_budget' => ! empty($item['within_budget']),
-                ], $this->vehicleFields($item));
+                ], $this->vehicleFields($item), $this->budgetFields($data['record_type'], $item));
             });
 
             $requestForm->update($department + [
@@ -431,13 +430,7 @@ class RequestFormController extends Controller
                 'recommend_supplier' => $data['recommend_supplier'] ?? null,
                 'rf_date' => $data['rf_date'],
                 'total_amount' => $itemsData->sum('original_total_cost'),
-                'expense_material_equipment' => $request->boolean('expense_material_equipment'),
-                'expense_material_subcon' => $request->boolean('expense_material_subcon'),
-                'expense_transportation' => $request->boolean('expense_transportation'),
-                'expense_personnel' => $request->boolean('expense_personnel'),
-                'expense_office' => $request->boolean('expense_office'),
-                'expense_other' => $request->boolean('expense_other'),
-                'expense_utilities' => $request->boolean('expense_utilities'),
+                'expense_type_id' => (int) $data['expense_type_id'],
             ]);
 
             // Nomor baris baru melanjutkan nomor tertinggi yang ada (count+1 bisa bentrok setelah ada baris dihapus)
@@ -665,6 +658,79 @@ class RequestFormController extends Controller
         }
 
         return ['department_id' => $department->id, 'department_name' => $department->name];
+    }
+
+    /** One active master expense type (or the one this RF already has). */
+    private function expenseTypeRule(?int $keep = null): array
+    {
+        $allowed = \App\Models\ExpenseType::options(array_filter([$keep]))->pluck('id')->all();
+
+        return ['required', 'integer', Rule::in($allowed)];
+    }
+
+    /**
+     * Expense types to pick, and every Annual Plan combination per WID / year so a
+     * line only offers the area / work type / subtype its WID has a plan for.
+     */
+    private function budgetFormData(?int $keepTypeId = null): array
+    {
+        $combos = \App\Models\Erp\AnnualBudgetPlan::with('workItem:id,wid_code')
+            ->get(['id', 'work_item_id', 'year', 'area', 'work_type', 'work_subtype'])
+            ->filter(fn ($a) => $a->workItem)
+            ->map(fn ($a) => [
+                'wid' => $a->workItem->wid_code,
+                'year' => (int) $a->year,
+                'area' => $a->area,
+                'work_type' => $a->work_type,
+                'work_subtype' => $a->work_subtype ?? '',
+            ])->unique(fn ($c) => implode('|', $c))->values();
+
+        return [
+            'expenseTypes' => \App\Models\ExpenseType::options(array_filter([$keepTypeId])),
+            'budgetCombos' => $combos,
+        ];
+    }
+
+    /** Area / work type / subtype are kept on project lines only. */
+    private function budgetFields(string $recordType, array $item): array
+    {
+        $project = $recordType === 'project';
+
+        return [
+            'area' => $project ? ($item['area'] ?? null) : null,
+            'work_type' => $project ? ($item['work_type'] ?? null) : null,
+            'work_subtype' => $project && ($item['work_subtype'] ?? '') !== '' ? $item['work_subtype'] : null,
+        ];
+    }
+
+    /**
+     * A project line names a WID and one of that WID's Annual Plans (area / work type /
+     * subtype) in the RF's year, which is where its PO will draw budget from.
+     */
+    private function assertBudgetLines(array $data): void
+    {
+        if ($data['record_type'] !== 'project') {
+            return;
+        }
+        $year = \Carbon\Carbon::parse($data['rf_date'])->year;
+        foreach ($data['items'] ?? [] as $index => $item) {
+            $work = \App\Models\Erp\ErpWorkItem::where('wid_code', $item['wid'] ?? '')->first();
+            $subtype = ($item['work_subtype'] ?? '') === '' ? null : $item['work_subtype'];
+            $exists = $work && \App\Models\Erp\AnnualBudgetPlan::where('work_item_id', $work->id)
+                ->where('year', $year)
+                ->where('area', $item['area'] ?? '')
+                ->where('work_type', $item['work_type'] ?? '')
+                ->where(fn ($q) => $subtype === null
+                    ? $q->whereNull('work_subtype')->orWhere('work_subtype', '')
+                    : $q->where('work_subtype', $subtype))
+                ->exists();
+            if (!$exists) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.area" => 'Item '.($index + 1).' ('.($item['product_name'] ?? '-').'): WID '.($item['wid'] ?? '-')
+                        ." belum punya Annual Budget Plan tahun {$year} untuk area / jenis pekerjaan yang dipilih.",
+                ]);
+            }
+        }
     }
 
     /** Active vehicles to pick on a line, plus any (now inactive) vehicle the RF already uses. */

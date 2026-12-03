@@ -102,7 +102,8 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         $this->assertSame('ok level 1', $level1->comments);
         $this->assertFalse((bool) $level1->is_override);
         $this->assertSame('Pending', $this->approvalAt($po, 2)->status);
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget, 'budget is only cut on final approval');
+        $this->assertEquals(10_000_000 - 2_200_000, $this->budgetLeft($this->wid), 'a submitted PO books its plan detail');
+        $this->assertEquals(0, $this->budgetDetail($this->wid)->fresh()->actual_purchase_order, 'booked, not yet actual');
         $this->assertSame(0, ErpPaymentAdvice::count());
 
         // level 2 (role-assigned) => final
@@ -114,8 +115,13 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         $this->assertSame('Approved', $po->status);
         $this->assertNotNull($po->approved_date);
         $this->assertSame('Approved', $this->approvalAt($po, 2)->status);
-        $this->assertEquals(10_000_000 - 2_200_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000 - 2_200_000, $this->budgetLeft($this->wid));
         $this->assertEquals(10_000_000, $this->wid->fresh()->allocated_budget);
+        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget, 'a PO no longer cuts the WID itself');
+        $detail = $this->budgetDetail($this->wid)->fresh();
+        $this->assertEquals(2_200_000, $detail->actual_purchase_order);
+        $this->assertEquals(2_200_000, $detail->actual_expense_amount);
+        $this->assertEquals(10_000_000 - 2_200_000, $detail->remaining_budget);
 
         // a 100% payment advice is generated for the PO
         $advice = ErpPaymentAdvice::where('erp_purchase_order_id', $po->id)->sole();
@@ -196,7 +202,7 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         $this->assertSame('Rejected', $level1->status);
         $this->assertSame('harga terlalu mahal', $level1->comments);
         $this->assertSame('Cancelled', $this->approvalAt($po, 2)->status);
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
         $this->assertTrue(Notification::where('user_id', $this->buyer->id)->where('type', 'po_rejected')->exists());
     }
 
@@ -215,7 +221,7 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
 
         $this->assertSame('Rejected', $rejected->fresh()->status);
         $this->assertSame('Draft', $draft->fresh()->status);
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
     }
 
     public function test_only_submitted_pos_can_be_rejected(): void
@@ -273,7 +279,7 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
         $this->assertSame('Submitted', $po->fresh()->status);
         $this->actingInProject($this->ceo)->post(route('erp.purchase-orders.approve', $po))->assertSessionHas('success');
         $this->assertSame('Approved', $po->fresh()->status);
-        $this->assertEquals(10_000_000 - 1_800_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(10_000_000 - 1_800_000, $this->budgetLeft($this->wid));
         $this->assertSame(['Approved', 'Approved', 'Rejected'], $po->approvals()->where('round', 1)->orderBy('level')->pluck('status')->all());
 
         // The approval history shows both rounds, oldest first, in the order they happened.
@@ -313,7 +319,7 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
 
         $this->actingInProject($this->makeUser('procurement'))->post(route('erp.purchase-orders.approve', $small))->assertSessionHas('success');
         $this->assertSame('Approved', $small->fresh()->status);
-        $this->assertEquals(9_200_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(9_200_000, $this->budgetLeft($this->wid));
 
         // large PO (> 1,000,000): procurement is refused, CEO approves
         $large = $this->draftPo();
@@ -323,34 +329,36 @@ class PurchaseOrderApprovalTest extends PurchaseOrderTestCase
 
         $this->actingInProject($this->ceo)->post(route('erp.purchase-orders.approve', $large))->assertSessionHas('success');
         $this->assertSame('Approved', $large->fresh()->status);
-        $this->assertEquals(9_200_000 - 2_200_000, $this->wid->fresh()->remaining_budget);
+        $this->assertEquals(9_200_000 - 2_200_000, $this->budgetLeft($this->wid));
     }
 
-    public function test_over_budget_po_is_approved_and_the_wid_floors_at_zero(): void
+    public function test_a_po_over_its_plan_detail_cannot_be_submitted(): void
     {
-        // Current behaviour (known): over-budget POs are not refused.
-        $this->wid->update(['remaining_budget' => 1_000_000]);
+        $detail = $this->budgetDetail($this->wid);
+        $detail->update(['amount' => 1_000_000]);
+        \App\Services\BudgetRollupService::recalculateDetail($detail->id);
         $this->poLevel(1, $this->managerA);
         $po = $this->draftPo(); // 2,200,000
 
-        $this->actingInProject($this->buyer)->post(route('erp.purchase-orders.submit', $po));
-        $this->actingInProject($this->managerA)->post(route('erp.purchase-orders.approve', $po));
+        $this->actingInProject($this->buyer)->get(route('erp.purchase-orders.show', $po))->assertOk()
+            ->assertSee($detail->code)->assertSee('Budget kurang');
+        $this->post(route('erp.purchase-orders.submit', $po))
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'tidak cukup') && str_contains($m, $detail->code));
 
-        $this->assertSame('Approved', $po->fresh()->status);
-        $this->assertEquals(0, $this->wid->fresh()->remaining_budget);
+        $this->assertSame('Draft', $po->fresh()->status);
+        $this->assertSame(0, $po->approvals()->count());
+        $this->assertEquals(1_000_000, $this->budgetLeft($this->wid));
     }
 
-    public function test_budget_falls_back_to_the_rf_work_item_when_items_carry_no_wid(): void
+    public function test_a_project_po_line_without_a_wid_cannot_be_submitted(): void
     {
-        $other = $this->makeWorkItem(5_000_000, null, 'WID-RF');
-        $rf = $this->makeApprovedRf([['qty' => 2, 'unit_cost' => 100_000]], ['work_item_id' => $other->id]);
+        $rf = $this->makeApprovedRf([['qty' => 2, 'unit_cost' => 100_000]]);
         $po = $this->createPoViaHttp($this->buyer, $rf);
-        $this->post(route('erp.purchase-orders.submit', $po));
 
-        $this->actingInProject($this->makeUser('superadmin'))->post(route('erp.purchase-orders.approve', $po));
+        $this->post(route('erp.purchase-orders.submit', $po))
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'WID'));
 
-        $this->assertSame('Approved', $po->fresh()->status);
-        $this->assertEquals(4_800_000, $other->fresh()->remaining_budget);
-        $this->assertEquals(10_000_000, $this->wid->fresh()->remaining_budget);
+        $this->assertSame('Draft', $po->fresh()->status);
+        $this->assertEquals(10_000_000, $this->budgetLeft($this->wid));
     }
 }

@@ -32,7 +32,7 @@ class VehicleTest extends PurchaseOrderTestCase
     private function rfPayload(array $items, int $departmentId): array
     {
         return ['record_type' => 'non_project', 'priority' => 'Normal', 'rf_date' => now()->toDateString(),
-            'expense_transportation' => 1, 'department_id' => $departmentId, 'items' => $items];
+            'expense_type_id' => \App\Models\ExpenseType::idOf('Transportation & Telecommunication'), 'department_id' => $departmentId, 'items' => $items];
     }
 
     private function ownPayload(array $overrides = []): array

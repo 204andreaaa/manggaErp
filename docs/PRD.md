@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.15 |
+| **Versi PRD** | 1.16 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -144,9 +144,9 @@ RF (Draft) ──submit──► approval berjenjang ──► RF Approved
    │                                              │
    │                              PO Draft (oleh Procurement)
    │                       [verifikasi PO bila dikonfigurasi]
-   │                         submit ──► approval berjenjang
+   │       submit ──► booking Budget Plan Detail (RF project) ──► approval berjenjang
    │                                              │
-   │                       PO Approved ──► potong budget WID (RF project)
+   │                       PO Approved ──► booking jadi realisasi Budget Plan Detail
    │                                   ──► Payment Advice + termin dibuat otomatis
    │                                   ──► harga beli produk diperbarui
    │                                              │
@@ -157,7 +157,7 @@ RF (Draft) ──submit──► approval berjenjang ──► RF Approved
    └──────────── PO Completed bila barang diterima penuh DAN pembayaran lunas
 ```
 
-- **RF Project**: dibebankan ke WID (budget project). Potongan budget terjadi saat **PO approved**, bukan saat RF.
+- **RF Project**: dibebankan ke **Budget Plan Detail** (WID + area / jenis pekerjaan tiap line, bulan tanggal PO, jenis biaya RF). RF sendiri tidak memotong apa-apa; **PO** memesan (booking) budget saat di-submit dan ditolak bila sisa tidak cukup.
 - **RF Non Project**: dibebankan ke **departemen**. Tidak memotong budget apa pun, hanya tercatat di halaman Pengeluaran Departemen.
 
 ### 4.2 Kasbon project
@@ -193,7 +193,8 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 | Kode project | Wajib (kode Sub Project) | Kosong |
 | WID per item | **Wajib** di setiap item | Tidak dipakai |
 | Departemen | Kosong | **Wajib** (lihat aturan di bawah) |
-| Potong budget | Ya, saat PO approved | Tidak |
+| Area / Jenis Pekerjaan / Sub Jenis per item | **Wajib** (salah satu Annual Plan WID itu) | Tidak dipakai |
+| Potong budget | Ya, Budget Plan Detail, oleh PO (booking saat submit) | Tidak (Anggaran Departemen menyusul) |
 
 **Aturan departemen (RF Non Project)**
 - Admin/superadmin **memilih** departemen (harus departemen aktif). Default: departemen mereka sendiri.
@@ -209,7 +210,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 | Prioritas | Wajib (Normal, High, Urgent, Low) |
 | Tanggal RF | Wajib |
 | Remark, Long remark, Rekomendasi supplier | Opsional |
-| Kategori biaya | Centang: Material-Equipment, Material-Subcon, Transportation & Telecommunication, Personnel, Office, Other Expense, Utilities |
+| Jenis Biaya | **Wajib, satu** jenis aktif dari master Jenis Biaya ([§10.1](#101-jenis-biaya)), berlaku untuk semua item. Saat edit, jenis yang sudah tersimpan tetap boleh walau sudah dinonaktifkan. (Sebelumnya 7 centang "Expense Categories" tanpa efek; data lama dipindah ke jenis centang pertama, Material-Equipment → Materials.) |
 | Catatan | Tiap baris catatan jadi satu note |
 | Lampiran | jpg/png/pdf maks 10 MB |
 | Departemen | Lihat aturan departemen |
@@ -219,7 +220,8 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 |---|---|
 | Nama produk | Wajib, dipilih dari katalog |
 | Kode produk | Opsional |
-| WID | Wajib untuk RF project |
+| WID | Wajib untuk RF project (disaring sesuai Sub Project) |
+| Area / Jenis Pekerjaan / Sub Jenis | Wajib untuk RF project. Pilihan hanya kombinasi Annual Budget Plan WID itu di **tahun tanggal RF**; terisi otomatis bila hanya ada satu. Disimpan di item dan dipakai PO untuk mencari Budget Plan Detail |
 | Mata uang | Wajib (IDR, USD, SGD) |
 | Harga satuan | Wajib ≥ 0 (default harga beli produk) |
 | Harga aktual | Opsional; bila > 0 dipakai sebagai harga efektif |
@@ -247,7 +249,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 ### 5.2 Purchase Request (PR)
 - **Dibuat oleh:** logistik, superadmin, atau permission `request_forms.create_pr`, dari RF yang **Approved**.
-- **Isi:** pilih item RF dan qty yang diminta (default sisa qty yang belum terpenuhi).
+- **Isi:** pilih item RF dan qty yang diminta (default sisa qty yang belum terpenuhi). Jenis biaya PR mengikuti RF (tidak dipilih lagi).
 - **Efek:** `qty_fulfilled` item RF bertambah, status item jadi Ordered/Completed. Status PR selalu *Submitted*.
 - **Hapus PR:** logistik/superadmin/`request_forms.delete_pr`. Qty terpenuhi dikembalikan.
 - RF baru muncul di dashboard Procurement ("PO Request") setelah punya PR.
@@ -264,6 +266,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - Field: supplier (wajib; alamat, rekening, transfer to, payment terms terisi otomatis), gudang tujuan, contact person, tanggal (wajib), ETA, metode bayar (Bank Transfer/Cash/COD), payment terms, invoice to / attention to (default nama legal PT perusahaan tempat PO dibuat, dan "Finance <nama PT>"), tanda tangan (user role CEO), deskripsi, lampiran.
 - Item: qty, harga satuan, pajak (nominal per baris), remark. Baris qty 0 diabaikan.
 - Total: `total_po_amount` = Σ qty × harga; `tax` = Σ pajak; `total_po_amount_with_tax` = jumlah keduanya.
+- Jenis biaya PO disalin dari RF.
 
 **Status PO:** Draft → Submitted → Approved → Completed, serta Rejected dan Cancelled.
 
@@ -271,18 +274,20 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 |---|---|---|
 | Edit | Procurement/superadmin/`purchase_orders.update` | Hanya Draft/Rejected. Status kembali Draft, verifikasi direset. Baris harus dari RF PO itu sendiri dan tidak boleh sudah ada di PO aktif lain. Baris qty 0 tidak disimpan. Item RF yang dibuang dari PO kembali *Requested*, yang ada di PO jadi *Ordered* |
 | Verifikasi | User di konfigurasi `po_verification`, atau superadmin. Tanpa konfigurasi: role procurement atau permission `purchase_orders.verify` | Bila konfigurasi ini ada, **PO wajib diverifikasi sebelum submit** |
-| Submit | Procurement/admin/superadmin | Draft/Rejected. Membuat putaran approval dari konfigurasi `purchase_order` (cocok jenis RF dan total + pajak). Bila tidak ada konfigurasi: ≤ Rp1.000.000 di-approve procurement, di atasnya CEO |
-| Approve | Approver yang ditunjuk / role / superadmin | Pembuat PO tidak boleh approve sendiri. Approve terakhir → **Approved**: potong budget WID, buat Payment Advice otomatis, perbarui harga beli produk |
-| Reject | Sama | Alasan wajib. Bisa diedit dan diajukan ulang |
-| Cancel | Superadmin | Ditolak bila sudah ada GR atau ada termin yang sudah diproses/dibayar. Efek: PA dan termin → Cancelled, **budget WID dikembalikan**, item RF → Requested |
-| Unlock | Superadmin | Ditolak bila ada GR Received atau pembayaran. Efek: budget dikembalikan, approval dan PA dihapus, status → Draft |
+| Submit | Procurement/admin/superadmin | Draft/Rejected. **PO Project: sisa Budget Plan Detail dicek dan dipesan (booking); bila tidak cukup atau Plan Detail belum ada, submit ditolak dengan pesannya.** Membuat putaran approval dari konfigurasi `purchase_order` (cocok jenis RF dan total + pajak). Bila tidak ada konfigurasi: ≤ Rp1.000.000 di-approve procurement, di atasnya CEO |
+| Approve | Approver yang ditunjuk / role / superadmin | Pembuat PO tidak boleh approve sendiri. Approve terakhir → sisa Budget Plan Detail dicek ulang (bila plan diturunkan sementara itu, approve ditolak) → **Approved**: booking jadi realisasi, buat Payment Advice otomatis, perbarui harga beli produk |
+| Reject | Sama | Alasan wajib. Booking budget lepas. Bisa diedit dan diajukan ulang |
+| Cancel | Superadmin | Ditolak bila sudah ada GR atau ada termin yang sudah diproses/dibayar. Efek: PA dan termin → Cancelled, **budget Plan Detail kembali**, item RF → Requested |
+| Unlock | Superadmin | Ditolak bila ada GR Received atau pembayaran. Efek: budget Plan Detail kembali, approval dan PA dihapus, status → Draft |
 | Hapus | Superadmin | **Hanya PO Draft yang belum pernah diajukan** (belum ada approval, GR, atau Payment Advice). PO lain harus di-Cancel; tombol Delete tidak muncul. Efek: PO dan itemnya dihapus, item RF → Requested |
 
-**Potong budget WID (saat PO Approved)**
-- Per baris PO: biaya = total baris (qty × harga + pajak).
-- WID dicari dari: WID di item RF → WID di header RF → kode project RF.
-- `remaining_budget` WID dikurangi (minimal 0). Dikembalikan saat Cancel/Unlock (maksimal sebesar alokasi).
-- RF Non Project tidak punya WID, jadi tidak memotong apa pun.
+**Budget PO Project (Budget Plan Detail)**
+- Tiap baris PO memotong satu **Budget Plan Detail**: WID + Area / Jenis Pekerjaan / Sub Jenis dari item RF → Annual Plan; **bulan tanggal PO** → Monthly Plan; **jenis biaya RF** → detail (direct diutamakan, indirect bila jenis itu hanya ada indirect). Item RF lama tanpa area memakai Annual Plan WID itu bila di tahun tersebut hanya ada satu.
+- Biaya baris = total baris (qty × harga + pajak), dalam IDR.
+- **Booking:** PO **Submitted** memesan budget; **Approved** (dan sesudahnya) = realisasi; **Draft / Rejected / Cancelled** tidak memegang apa-apa. Jadi reject, cancel dan unlock otomatis mengembalikan budget, tidak bisa dobel.
+- **Halaman PO** menampilkan kotak **Budget** per Budget Plan Detail: sisa, PO ini, sisa setelah PO; baris merah "Budget kurang" bila tidak cukup, dan pesan bila Plan Detail belum ada. Terlihat sebelum submit.
+- Sisa WID **tidak lagi dipotong PO** (sisa WID sudah dikurangi saat Annual Plan dibuat; dulu PO memotongnya lagi sehingga terhitung dua kali, dan PO tidak pernah ditolak bila budget kurang).
+- RF Non Project tidak memotong budget project.
 
 **Aturan Completed:** PO Approved otomatis menjadi **Completed** saat semua item sudah diterima penuh (GR) **dan** Payment Advice sudah lunas, urutan mana pun yang terjadi duluan. Perintah `erp:sync-stocks` memakai aturan yang sama.
 
@@ -446,8 +451,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
                      └─ Budget Plan Detail   per jenis biaya (direct/indirect)
 ```
 - "Project" di layar budget (mis. kotak Projects di detail Account) = **Sub Project**, bukan perusahaan/tenant.
-- **PO** memotong **WID**.
-- **Kasbon dan Expense Declaration** memotong **Budget Plan Detail**.
+- **PO Project, Kasbon dan Expense Declaration** memotong **Budget Plan Detail**. WID hanya dipotong saat Annual Plan dibuat.
 
 ### 7.2 Budget Parent
 - Field: kode (unik, manual), nama, KAM (user), total budget, status.
@@ -463,7 +467,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - **Batas pagu:** Σ alokasi WID di satu Budget Parent ≤ total budget parent (pesan *"Alokasi Anggaran Melebihi Batas Pagu!"*).
 - Alokasi tidak boleh diturunkan di bawah yang sudah terpakai.
 - **Hapus WID ditolak** bila sudah dipakai Annual Plan, Kasbon, Expense Declaration atau RF.
-- **Yang mengubah sisa WID:** dibuat (= alokasi), alokasi diubah, Annual Plan dibuat/diubah (dikurangi nominal plan), PO approved (dikurangi), PO cancel/unlock (dikembalikan).
+- **Yang mengubah sisa WID:** dibuat (= alokasi), alokasi diubah, Annual Plan dibuat/diubah (dikurangi nominal plan). PO tidak lagi mengubah sisa WID.
 
 ### 7.5 Annual Budget Plan
 - Field: WID, tahun, area, jenis pekerjaan, sub jenis, mata uang, nominal budget.
@@ -484,9 +488,10 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Jenis biaya: dipilih dari **master Jenis Biaya** ([§10.1](#101-jenis-biaya)), hanya yang aktif (jenis yang sudah dipakai detail itu tetap bisa disimpan walau sudah dinonaktifkan); masing-masing direct atau indirect (unik per bulan).
 - Kode: `BPD-{YYYY-MM}-{NNNNN}`.
 - Total expense plan = nominal × qty bulan; harus muat di budget bulan.
-- **Sisa detail** = total expense plan − Σ Expense Declaration Approved − Σ outstanding Kasbon Approved − **booking** (Σ kasbon yang sedang Submitted + Σ deklarasi tanpa kasbon yang sedang Submitted). Kasbon yang sudah di-settle outstanding-nya 0.
-- **Booking:** budget dipesan begitu kasbon/deklarasi tanpa kasbon di-submit, jadi dua pengajuan yang menunggu approval tidak bisa bersama-sama melewati budget. Booking lepas sendiri bila pengajuan Rejected. Pengecekan dilakukan saat simpan, saat submit, dan sekali lagi di approval terakhir (kalau budget line-nya diturunkan sementara itu).
-- Kolom aktual: total kasbon approved, deklarasi dengan kasbon, deklarasi tanpa kasbon, total aktual.
+- **Sisa detail** = total expense plan − Σ Expense Declaration Approved − Σ outstanding Kasbon Approved − Σ baris **PO Project** yang Submitted atau Approved/Completed − **booking** (Σ kasbon yang sedang Submitted + Σ deklarasi tanpa kasbon yang sedang Submitted). Kasbon yang sudah di-settle outstanding-nya 0.
+- **Booking:** budget dipesan begitu kasbon/deklarasi tanpa kasbon/PO Project di-submit, jadi dua pengajuan yang menunggu approval tidak bisa bersama-sama melewati budget. Booking lepas sendiri bila pengajuan Rejected. Pengecekan dilakukan saat simpan, saat submit, dan sekali lagi di approval terakhir (kalau budget line-nya diturunkan sementara itu).
+- Kolom aktual: total kasbon approved, deklarasi dengan kasbon, deklarasi tanpa kasbon, **Actual PO** (PO Project Approved), total aktual (= deklarasi + Actual PO).
+- Plan detail tidak boleh diturunkan di bawah yang sudah terpakai kasbon/deklarasi/PO.
 
 ### 7.8 Kasbon (Advance Request)
 - **Form:** tanggal, WID, area, jenis pekerjaan, sub jenis (hanya kombinasi yang punya Annual Plan di tahun itu), pemohon, jumlah site (opsional), dan baris per jenis biaya aktif dari master Jenis Biaya (nominal + deskripsi). Sebelumnya Materials-Subcon tidak ada di form kasbon; sekarang daftarnya sama dengan Plan Detail dan Expense Declaration.
@@ -676,12 +681,12 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - Produk **fisik** menambah stok saat GR; produk **jasa** tidak.
 
 ### 10.1 Jenis Biaya
-**Tujuan:** satu daftar jenis biaya yang seragam untuk Budget Plan Detail, Kasbon dan Expense Declaration (RF/PR/PO menyusul, lihat Lampiran).
+**Tujuan:** satu daftar jenis biaya yang seragam untuk Budget Plan Detail, Kasbon, Expense Declaration, RF, PR dan PO.
 - **Satu daftar untuk semua perusahaan** (tabel master `expense_types`). Menu Master Data → **Jenis Biaya**, **hanya superadmin**.
 - **Field:** kode (unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (unik), status Aktif / Nonaktif.
 - **Isi awal:** PERSONNEL Personnel, MATERIALS Materials, MATERIALS_SUBCON Materials-Subcon, TRANSPORT Transportation & Telecommunication, OFFICE Office, UTILITIES Utilities, OTHER Other Expense.
 - Data menyimpan **ID** jenis biaya, jadi **ganti nama aman**: semua data lama ikut tampil dengan nama baru.
-- **Hapus hanya bila belum dipakai** di perusahaan mana pun (Budget Plan Detail atau Expense Declaration, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di form baru, data lama tetap. Bila salah satu database perusahaan tidak bisa dicek, hapus ditolak.
+- **Hapus hanya bila belum dipakai** di perusahaan mana pun (Budget Plan Detail, Expense Declaration, RF, PR atau PO, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di form baru, data lama tetap. Bila salah satu database perusahaan tidak bisa dicek, hapus ditolak.
 - **Kode `OTHER` dikunci:** kasbon jenis ini boleh dideklarasikan ke jenis lain (§7.9), jadi kodenya tidak bisa diganti, tidak bisa dinonaktifkan dan tidak bisa dihapus; namanya boleh diganti.
 - Data lama (teks jenis biaya di Plan Detail dan Expense Declaration) dipindah ke ID saat migrasi; nama yang belum ada di daftar ditambahkan otomatis.
 
@@ -843,7 +848,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-02: **443 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-03: **454 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -864,6 +869,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-03 | 1.16 | **RF wajib satu Jenis Biaya dan PO Project memotong Budget Plan Detail.** RF/PR/PO memakai satu jenis dari master Jenis Biaya (menggantikan 7 centang Expense Categories; data lama → jenis centang pertama, Material-Equipment = Materials); PR dan PO mengikuti RF. Item RF Project menyimpan Area / Jenis Pekerjaan / Sub Jenis (hanya Annual Plan WID itu di tahun RF). PO Project memesan Budget Plan Detail (WID + area item, bulan tanggal PO, jenis RF) saat **submit** dan ditolak bila tidak cukup; dicek ulang di approve terakhir; Approved = realisasi (kolom Actual PO di Monthly Plan, ikut total aktual); Rejected/Cancelled/Unlock otomatis mengembalikan. Halaman PO menampilkan kotak Budget (sisa, PO ini, sisa setelah PO). PO tidak lagi memotong sisa WID (dulu terhitung dua kali dengan Annual Plan dan tak pernah ditolak). Jenis biaya yang dipakai RF/PR/PO juga tidak bisa dihapus. |
 | 2026-12-02 | 1.15 | **Master Jenis Biaya** (hanya superadmin): satu daftar untuk semua perusahaan (kode, nama, status) dipakai Budget Plan Detail, Kasbon dan Expense Declaration; data menyimpan ID sehingga ganti nama aman; jenis yang sudah dipakai hanya bisa dinonaktifkan; kode `OTHER` (Other Expense) dikunci untuk aturan pecah deklarasi kasbon. Form kasbon kini juga punya Materials-Subcon. Data lama dipindah ke ID saat migrasi. Urutan menu Admin Project mengikuti hirarki budget (Budget Parents → Sub Projects → WID → Budget Plans → Pengeluaran Departemen). |
 | 2026-11-30 | 1.14 | Fitur baru **Log Aktivitas** (hanya superadmin): semua data dibuat/diubah/dihapus di semua modul dan perusahaan, perubahan role dan akses perusahaan, login/logout/gagal login; nilai lama → baru per field; password dan data sensitif HR tidak pernah dicatat. Masa simpan 5 tahun lewat `activity-logs:prune`. Edit item RF kini lewat model agar tercatat (kolom yang disimpan sama). |
 | 2026-11-30 | 1.13 | Perbaikan: tambah / edit / hapus perusahaan dari halaman pilih perusahaan langsung setelah login tidak tersimpan dan tanpa pesan, karena middleware perusahaan mengalihkan semua halaman ERP ke halaman pilih perusahaan selama belum ada perusahaan yang dibuka. Ketiga aksi itu sekarang dikecualikan. |
@@ -926,7 +932,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Pengingat STNK/pajak/sewa baru berupa tanda di halaman, belum notifikasi.
 
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
-- RF/PR/PO masih memakai 7 centang jenis biaya lama (Material-Equipment dst.), belum master Jenis Biaya. Tahap berikut: RF wajib pilih **satu** jenis biaya dari master, dan PO Project memotong **Budget Plan Detail** (WID + bulan + jenis) — sekarang PO memotong sisa WID yang sudah dibagi ke Annual Plan dan tidak pernah ditolak bila budget kurang.
+- Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
 - Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
 - Data transaksi di lokal dan server masih data testing dan akan dibersihkan (akun, karyawan dan role tetap).
 

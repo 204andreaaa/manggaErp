@@ -48,8 +48,8 @@ class RequestFormCrudTest extends ErpTestCase
         $this->assertSame($user->id, (int) $rf->created_by_id);
         $this->assertSame($user->name, $rf->requestor, 'requestor defaults to the logged-in user');
         $this->assertMatchesRegularExpression('/^RF-\d{4}-\d{2}-00001$/', $rf->rf_no);
-        $this->assertTrue($rf->expense_material_equipment);
-        $this->assertFalse($rf->expense_office);
+        $this->assertSame(\App\Models\ExpenseType::idOf('Materials'), (int) $rf->expense_type_id);
+        $this->assertNull($rf->items->first()->area, 'non-project lines keep no Annual Plan keys');
 
         // 5 x 10,000 + 2 x 3,000 (actual cost overrides unit cost)
         $this->assertSame(56000, $rf->total_amount);

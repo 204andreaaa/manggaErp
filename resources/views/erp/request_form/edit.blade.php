@@ -209,27 +209,21 @@
             <div class="bg-warning bg-opacity-10 rounded p-1">
               <i class="bx bx-purchase-tag text-warning fs-5"></i>
             </div>
-            <h6 class="fw-bold mb-0 text-dark">Expense Categories / Jenis Pengeluaran</h6>
+            <h6 class="fw-bold mb-0 text-dark">Jenis Biaya</h6>
           </div>
 
           <div class="expense-box">
             <div class="row g-3">
-              @foreach([
-                'expense_material_equipment' => 'Material-Equipment',
-                'expense_material_subcon' => 'Material-Subcon',
-                'expense_transportation' => 'Transportation & Telecommunication',
-                'expense_personnel' => 'Personnel',
-                'expense_office' => 'Office',
-                'expense_other' => 'Other Expense',
-                'expense_utilities' => 'Utilities',
-              ] as $field => $label)
-                <div class="col-md-4 col-sm-6">
-                  <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="{{ $field }}" value="1" id="{{ $field }}" @checked(old($field, $rf->$field))>
-                    <label class="form-check-label fw-medium text-secondary" for="{{ $field }}">{{ $label }}</label>
-                  </div>
-                </div>
-              @endforeach
+              <div class="col-md-6">
+                <label class="form-label fw-semibold small text-uppercase text-muted">Jenis Biaya <span class="text-danger">*</span></label>
+                <select name="expense_type_id" class="form-select" required>
+                  <option value="">-- Pilih satu Jenis Biaya --</option>
+                  @foreach($expenseTypes as $type)
+                    <option value="{{ $type->id }}" @selected((string) old('expense_type_id', $rf->expense_type_id) === (string) $type->id)>{{ $type->name }}</option>
+                  @endforeach
+                </select>
+                <div class="form-text">Satu RF satu jenis biaya, berlaku untuk semua barang.@if($recordType === 'project') PO dari RF ini memotong Budget Plan Detail jenis ini.@endif</div>
+              </div>
             </div>
           </div>
         </div>
@@ -405,6 +399,13 @@
               @endforeach
             </select>
           </div>
+          <div class="col-md-12">
+            <label class="form-label fw-semibold small text-uppercase text-muted">Area / Jenis Pekerjaan / Sub Jenis <span class="text-danger">*</span></label>
+            <select id="lineBudgetCombo" class="form-select">
+              <option value="">-- Pilih WID dulu --</option>
+            </select>
+            <div class="form-text">Annual Budget Plan WID ini di tahun tanggal RF. Ini yang menentukan Budget Plan Detail yang dipotong PO.</div>
+          </div>
           @else
             <input type="hidden" id="lineWid" value="NON-PROJECT">
           @endif
@@ -526,6 +527,9 @@ document.addEventListener('DOMContentLoaded', function () {
       product_name: item.product_name ?? '',
       product_id_text: item.product_id_text ?? '',
       wid: item.wid ?? '',
+      area: item.area ?? '',
+      work_type: item.work_type ?? '',
+      work_subtype: item.work_subtype ?? '',
       currency: item.currency ?? 'IDR',
       status: item.status ?? 'Requested',
       qty: String(item.qty ?? '1'),
@@ -650,6 +654,36 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  // Annual Plan combinations (area / work type / subtype) per WID and year
+  const budgetCombos = @json($budgetCombos);
+  function rfYear() {
+    const d = document.querySelector('[name="rf_date"]').value;
+    return d ? Number(d.substring(0, 4)) : new Date().getFullYear();
+  }
+  function populateBudgetCombos() {
+    const sel = document.getElementById('lineBudgetCombo');
+    if (!sel) return;
+    const wid = $('#lineWid').val() || '';
+    const year = rfYear();
+    const list = budgetCombos.filter((c) => c.wid === wid && c.year === year);
+    sel.innerHTML = '';
+    if (!wid) { sel.append(new Option('-- Pilih WID dulu --', '')); return; }
+    if (!list.length) { sel.append(new Option(`WID ini belum punya Annual Budget Plan tahun ${year}`, '')); return; }
+    if (list.length > 1) sel.append(new Option('-- Pilih Area / Jenis Pekerjaan --', ''));
+    list.forEach((c) => sel.append(new Option(
+      [c.area, c.work_type, c.work_subtype].filter(Boolean).join(' / '),
+      JSON.stringify([c.area, c.work_type, c.work_subtype || ''])
+    )));
+  }
+  function selectedBudgetCombo() {
+    const sel = document.getElementById('lineBudgetCombo');
+    let combo = null;
+    try { combo = sel && sel.value ? JSON.parse(sel.value) : null; } catch (e) { combo = null; }
+    combo = combo || ['', '', ''];
+    return { area: combo[0] || '', work_type: combo[1] || '', work_subtype: combo[2] || '' };
+  }
+  $('#lineWid').on('change', populateBudgetCombos);
+
   $('#headerProjectCode').on('change', function () {
     const sp = $(this).val();
     populateFilteredWid(sp);
@@ -730,6 +764,7 @@ document.addEventListener('DOMContentLoaded', function () {
       product_name: prodVal.trim(),
       product_id_text: (document.getElementById('lineProductId').value || '').trim(),
       wid: widVal.trim(),
+      ...selectedBudgetCombo(),
       currency: fields.currency.value,
       status: fields.status.value,
       qty: fields.qty.value || '1',
@@ -769,7 +804,7 @@ document.addEventListener('DOMContentLoaded', function () {
           </button>
         </td>
         <td class="fw-bold text-dark">${escapeHtml(item.product_name)}${item.vehicle_id ? `<div class="small fw-normal mt-1"><span class="badge bg-label-dark"><i class="bx bx-car me-1"></i>${escapeHtml(vehiclePlates[item.vehicle_id] || 'Kendaraan')} · ${escapeHtml(item.vehicle_cost_type)}</span>${item.vehicle_cost_type === 'Sewa' ? ` <span class="text-muted">${escapeHtml(item.rental_start_date)} s/d ${escapeHtml(item.rental_end_date)}</span>` : ''}</div>` : ''}</td>
-        <td><span class="badge bg-label-primary fw-semibold">${escapeHtml(item.wid || '-')}</span></td>
+        <td><span class="badge bg-label-primary fw-semibold">${escapeHtml(item.wid || '-')}</span>${item.area ? `<div class="small text-muted mt-1">${escapeHtml([item.area, item.work_type, item.work_subtype].filter(Boolean).join(' / '))}</div>` : ''}</td>
         <td>${escapeHtml(item.currency)}</td>
         <td class="text-end fw-semibold">${formatNumber(item.qty)}</td>
         <td class="text-end">${escapeHtml(item.currency)} ${formatNumber(item.unit_cost)}</td>
@@ -829,6 +864,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (!item.wid && '{{ $recordType }}' === 'project') {
       Swal.fire({ icon: 'warning', title: 'WID / Work Item wajib dipilih!' });
+      return;
+    }
+    if (!item.area && '{{ $recordType }}' === 'project') {
+      Swal.fire({ icon: 'warning', title: 'Area / Jenis Pekerjaan wajib dipilih!', text: 'Kalau pilihannya kosong, Annual Budget Plan WID ini untuk tahun tanggal RF belum dibuat.' });
       return;
     }
     if (Number(item.qty) <= 0 || Number(item.unit_cost) < 0) {

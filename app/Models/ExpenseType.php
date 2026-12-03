@@ -22,6 +22,12 @@ class ExpenseType extends Model
     /** "Other Expense": its kasbon may be declared under any type; cannot be deactivated or re-coded. */
     public const OTHER = 'OTHER';
 
+    /** Tenant tables that store an expense type: a type found in any of them is "in use". */
+    private const USED_IN = [
+        'erp_budget_plan_details', 'erp_expense_declarations',
+        'request_forms', 'erp_purchase_requests', 'erp_purchase_orders',
+    ];
+
     private const CACHE = 'expense_types.all';
 
     protected static function booted(): void
@@ -93,8 +99,10 @@ class ExpenseType extends Model
                     DB::purge('tenant_probe');
                 }
                 $db = DB::connection($connection);
-                $count = $db->table('erp_budget_plan_details')->where('expense_type_id', $this->id)->count()
-                    + $db->table('erp_expense_declarations')->where('expense_type_id', $this->id)->count();
+                $count = 0;
+                foreach (self::USED_IN as $table) {
+                    $count += $db->table($table)->where('expense_type_id', $this->id)->count();
+                }
             } catch (\Throwable $e) {
                 $found[] = 'data '.$project->name.' tidak bisa dicek';
                 continue;

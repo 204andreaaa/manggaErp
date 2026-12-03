@@ -107,7 +107,7 @@
           </button>
         </span>
         @elseif(!in_array($purchaseOrder->status, ['Cancelled', 'Rejected']))
-        <form action="{{ route('erp.purchase-orders.cancel', $purchaseOrder) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan PO ini? \n\nJika PO sudah di-Approve sebelumnya, saldo Budget (WID) akan otomatis dikembalikan (di-refund).');">
+        <form action="{{ route('erp.purchase-orders.cancel', $purchaseOrder) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan PO ini? \n\nBudget Plan Detail yang dipesan / dipakai PO ini otomatis kembali.');">
           @csrf
           <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
             <i class="bx bx-x-circle me-1"></i>Cancel PO
@@ -217,6 +217,65 @@
       </div>
     </div>
   </div>
+
+  {{-- Budget Plan Detail yang dipotong PO Project --}}
+  @if($budget['applies'])
+    @php
+      $budgetHeld = !in_array($purchaseOrder->status, \App\Services\PurchaseOrderBudget::FREE, true);
+      $budgetShort = collect($budget['groups'])->contains(fn ($g) => $g['after'] < -0.005);
+    @endphp
+    <div class="card shadow-sm border-0 rounded-3 mb-4 {{ ($budget['errors'] || $budgetShort) ? 'border-start border-4 border-danger' : '' }}">
+      <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold mb-0 text-primary"><i class="bx bx-wallet me-1"></i>Budget
+            <span class="badge bg-label-warning ms-1">{{ \App\Services\PurchaseOrderBudget::typeName($purchaseOrder) ?? 'Jenis biaya belum dipilih' }}</span>
+          </h6>
+          <small class="text-muted">
+            @if($purchaseOrder->status === \App\Services\PurchaseOrderBudget::BOOKED)
+              PO ini sedang memesan (booking) budget di bawah sampai di-approve atau ditolak.
+            @elseif($budgetHeld)
+              Sudah menjadi realisasi Budget Plan Detail di bawah.
+            @else
+              Belum memotong apa-apa. Saat di-submit, PO ini memesan budget di bawah (bulan tanggal PO); kalau tidak cukup, submit ditolak.
+            @endif
+          </small>
+        </div>
+        @foreach($budget['errors'] as $budgetError)
+          <div class="alert alert-danger py-2 mb-2 small"><i class="bx bx-error-circle me-1"></i>{{ $budgetError }}</div>
+        @endforeach
+        @if($budget['groups'])
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr class="small text-uppercase">
+                  <th>Budget Plan Detail</th>
+                  <th class="text-end">Sisa {{ $budgetHeld ? 'di luar PO ini' : 'sekarang' }}</th>
+                  <th class="text-end">PO ini</th>
+                  <th class="text-end">Sisa setelah PO</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach($budget['groups'] as $g)
+                  @php $short = $g['after'] < -0.005; @endphp
+                  <tr class="{{ $short ? 'table-danger' : '' }}">
+                    <td>
+                      <a href="{{ route('erp.monthly-budget-plans.show', $g['detail']->monthly_budget_plan_id) }}" class="fw-semibold">{{ $g['detail']->code }}</a>
+                      <div class="text-muted small">{{ $g['detail']->expense_type }}{{ $g['detail']->is_indirect ? ' (indirect)' : '' }}</div>
+                    </td>
+                    <td class="text-end">IDR {{ number_format($g['remaining'], 0, ',', '.') }}</td>
+                    <td class="text-end">IDR {{ number_format($g['amount'], 0, ',', '.') }}</td>
+                    <td class="text-end fw-bold {{ $short ? 'text-danger' : 'text-success' }}">IDR {{ number_format($g['after'], 0, ',', '.') }}
+                      @if($short)<div class="small fw-normal">Budget kurang</div>@endif
+                    </td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+        @endif
+      </div>
+    </div>
+  @endif
 
   {{-- Main Container Card --}}
   <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">

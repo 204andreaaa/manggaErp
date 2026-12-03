@@ -43,7 +43,11 @@ class BudgetRollupService
                 ->where('status', 'Approved')
                 ->sum('converted_amount_idr');
 
-            $detail->actual_expense_amount = $detail->actual_expense_with_advance + $detail->actual_expense_without_advance;
+            // PO Project yang sudah Approved juga realisasi jenis biaya ini
+            $detail->actual_purchase_order = PurchaseOrderBudget::actualOn($detail->id);
+
+            $detail->actual_expense_amount = $detail->actual_expense_with_advance + $detail->actual_expense_without_advance
+                + $detail->actual_purchase_order;
             $detail->remaining_budget = self::detailRemaining($detail);
 
             $detail->save();
@@ -62,7 +66,7 @@ class BudgetRollupService
     // pengajuan yang menunggu approval tidak bisa bersama-sama melewati budget. Booking lepas
     // sendiri saat Rejected. Outstanding kasbon yang sudah di-settle = 0. $exceptAdvanceId /
     // $exceptDeclarationId mengeluarkan dokumen yang sedang diperiksa dari booking-nya sendiri.
-    public static function detailRemaining(BudgetPlanDetail $detail, ?int $exceptAdvanceId = null, ?int $exceptDeclarationId = null): float
+    public static function detailRemaining(BudgetPlanDetail $detail, ?int $exceptAdvanceId = null, ?int $exceptDeclarationId = null, ?int $exceptPurchaseOrderId = null): float
     {
         $actualExpense = $detail->expenseDeclarations()->where('status', 'Approved')->sum('converted_amount_idr');
         $outstanding = $detail->advanceRequests()
@@ -80,8 +84,11 @@ class BudgetRollupService
             ->when($exceptDeclarationId, fn ($q) => $q->where('id', '!=', $exceptDeclarationId))
             ->sum('converted_amount_idr');
 
+        // PO Project: booking sejak Submitted, realisasi setelah Approved (lihat PurchaseOrderBudget)
+        $purchaseOrders = PurchaseOrderBudget::heldOn($detail->id, $exceptPurchaseOrderId);
+
         return (float) $detail->total_expense_plan - (float) $actualExpense - (float) $outstanding
-            - (float) $bookedAdvances - (float) $bookedDeclarations;
+            - (float) $bookedAdvances - (float) $bookedDeclarations - $purchaseOrders;
     }
 
     public static function recalculateMonthly(int $monthlyId): void
