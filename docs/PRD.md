@@ -210,10 +210,11 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 | Prioritas | Wajib (Normal, High, Urgent, Low) |
 | Tanggal RF | Wajib |
 | Remark, Long remark, Rekomendasi supplier | Opsional |
-| Jenis Biaya | **Wajib, satu** jenis aktif dari master Jenis Biaya ([§10.1](#101-jenis-biaya)), berlaku untuk semua item. Saat edit, jenis yang sudah tersimpan tetap boleh walau sudah dinonaktifkan. (Sebelumnya 7 centang "Expense Categories" tanpa efek; data lama dipindah ke jenis centang pertama, Material-Equipment → Materials.) |
+| Jenis Biaya | **Wajib, satu** jenis aktif dari master Jenis Biaya ([§10.1](#101-jenis-biaya)), dipilih lewat radio button (susunan seperti centang lama), berlaku untuk semua item. Saat edit, jenis yang sudah tersimpan tetap boleh walau sudah dinonaktifkan. (Sebelumnya 7 centang "Expense Categories" tanpa efek; data lama dipindah ke jenis centang pertama, Material-Equipment → Materials.) |
 | Catatan | Tiap baris catatan jadi satu note |
 | Lampiran | jpg/png/pdf maks 10 MB |
 | Departemen | Lihat aturan departemen |
+| Status | Hanya tampil (tidak bisa diubah siapa pun, termasuk superadmin): RF baru selalu Draft, sesudahnya berubah lewat submit / approval / unlock. (Sebelumnya superadmin melihat dropdown status yang tidak pernah disimpan.) |
 
 **Field item**
 | Field | Aturan |
@@ -848,7 +849,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-03: **454 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-03: **455 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -869,7 +870,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
-| 2026-12-03 | 1.16 | **RF wajib satu Jenis Biaya dan PO Project memotong Budget Plan Detail.** RF/PR/PO memakai satu jenis dari master Jenis Biaya (menggantikan 7 centang Expense Categories; data lama → jenis centang pertama, Material-Equipment = Materials); PR dan PO mengikuti RF. Item RF Project menyimpan Area / Jenis Pekerjaan / Sub Jenis (hanya Annual Plan WID itu di tahun RF). PO Project memesan Budget Plan Detail (WID + area item, bulan tanggal PO, jenis RF) saat **submit** dan ditolak bila tidak cukup; dicek ulang di approve terakhir; Approved = realisasi (kolom Actual PO di Monthly Plan, ikut total aktual); Rejected/Cancelled/Unlock otomatis mengembalikan. Halaman PO menampilkan kotak Budget (sisa, PO ini, sisa setelah PO). PO tidak lagi memotong sisa WID (dulu terhitung dua kali dengan Annual Plan dan tak pernah ditolak). Jenis biaya yang dipakai RF/PR/PO juga tidak bisa dihapus. |
+| 2026-12-03 | 1.16 | **RF wajib satu Jenis Biaya dan PO Project memotong Budget Plan Detail.** RF/PR/PO memakai satu jenis dari master Jenis Biaya (menggantikan 7 centang Expense Categories; data lama → jenis centang pertama, Material-Equipment = Materials); PR dan PO mengikuti RF. Item RF Project menyimpan Area / Jenis Pekerjaan / Sub Jenis (hanya Annual Plan WID itu di tahun RF). PO Project memesan Budget Plan Detail (WID + area item, bulan tanggal PO, jenis RF) saat **submit** dan ditolak bila tidak cukup; dicek ulang di approve terakhir; Approved = realisasi (kolom Actual PO di Monthly Plan, ikut total aktual); Rejected/Cancelled/Unlock otomatis mengembalikan. Halaman PO menampilkan kotak Budget (sisa, PO ini, sisa setelah PO). Form RF: Jenis Biaya berupa radio button; dropdown Status untuk superadmin (yang tidak pernah disimpan) dihapus, status hanya tampil. PO tidak lagi memotong sisa WID (dulu terhitung dua kali dengan Annual Plan dan tak pernah ditolak). Jenis biaya yang dipakai RF/PR/PO juga tidak bisa dihapus. |
 | 2026-12-02 | 1.15 | **Master Jenis Biaya** (hanya superadmin): satu daftar untuk semua perusahaan (kode, nama, status) dipakai Budget Plan Detail, Kasbon dan Expense Declaration; data menyimpan ID sehingga ganti nama aman; jenis yang sudah dipakai hanya bisa dinonaktifkan; kode `OTHER` (Other Expense) dikunci untuk aturan pecah deklarasi kasbon. Form kasbon kini juga punya Materials-Subcon. Data lama dipindah ke ID saat migrasi. Urutan menu Admin Project mengikuti hirarki budget (Budget Parents → Sub Projects → WID → Budget Plans → Pengeluaran Departemen). |
 | 2026-11-30 | 1.14 | Fitur baru **Log Aktivitas** (hanya superadmin): semua data dibuat/diubah/dihapus di semua modul dan perusahaan, perubahan role dan akses perusahaan, login/logout/gagal login; nilai lama → baru per field; password dan data sensitif HR tidak pernah dicatat. Masa simpan 5 tahun lewat `activity-logs:prune`. Edit item RF kini lewat model agar tercatat (kolom yang disimpan sama). |
 | 2026-11-30 | 1.13 | Perbaikan: tambah / edit / hapus perusahaan dari halaman pilih perusahaan langsung setelah login tidak tersimpan dan tanpa pesan, karena middleware perusahaan mengalihkan semua halaman ERP ke halaman pilih perusahaan selama belum ada perusahaan yang dibuka. Ketiga aksi itu sekarang dikecualikan. |

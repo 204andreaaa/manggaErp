@@ -177,17 +177,8 @@
               </div>
               <div class="col-md-6">
                 <label class="form-label fw-semibold small text-uppercase text-muted">Status</label>
-                @if(auth()->user()->hasRole('superadmin'))
-                  <select name="status" class="form-select">
-                    @foreach(['Draft', 'Submitted', 'Approved', 'Partial', 'Completed', 'Cancelled'] as $status)
-                      <option value="{{ $status }}" @selected(old('status', 'Draft') === $status)>{{ $status }}</option>
-                    @endforeach
-                  </select>
-                @else
-                  <input type="text" class="form-control bg-light fw-semibold text-secondary" value="Draft" readonly>
-                  <input type="hidden" name="status" value="Draft">
-                  <div class="form-text text-muted" style="font-size:11px;"><i class="bx bx-lock-alt me-1"></i>Status awal otomatis Draft (mengikuti alur sistem).</div>
-                @endif
+                <input type="text" class="form-control bg-light fw-semibold text-secondary" value="Draft" readonly>
+                <div class="form-text text-muted" style="font-size:11px;"><i class="bx bx-lock-alt me-1"></i>Status awal otomatis Draft (mengikuti alur sistem).</div>
               </div>
             </div>
           </div>
@@ -227,15 +218,16 @@
 
           <div class="expense-box">
             <div class="row g-3">
-              <div class="col-md-6">
-                <label class="form-label fw-semibold small text-uppercase text-muted">Jenis Biaya <span class="text-danger">*</span></label>
-                <select name="expense_type_id" class="form-select" required>
-                  <option value="">-- Pilih satu Jenis Biaya --</option>
-                  @foreach($expenseTypes as $type)
-                    <option value="{{ $type->id }}" @selected((string) old('expense_type_id', $cloneFrom->expense_type_id ?? '') === (string) $type->id)>{{ $type->name }}</option>
-                  @endforeach
-                </select>
-                <div class="form-text">Satu RF satu jenis biaya, berlaku untuk semua barang.@if($recordType === 'project') PO dari RF ini memotong Budget Plan Detail jenis ini.@endif</div>
+              @foreach($expenseTypes as $type)
+                <div class="col-md-4 col-sm-6">
+                  <div class="form-check">
+                    <input class="form-check-input" type="radio" name="expense_type_id" value="{{ $type->id }}" id="expense_type_{{ $type->id }}" @checked((string) old('expense_type_id', $cloneFrom->expense_type_id ?? '') === (string) $type->id) @if($loop->first) required @endif>
+                    <label class="form-check-label fw-medium text-secondary" for="expense_type_{{ $type->id }}">{{ $type->name }}</label>
+                  </div>
+                </div>
+              @endforeach
+              <div class="col-12">
+                <div class="form-text">Pilih <b>satu</b> jenis biaya, berlaku untuk semua barang.@if($recordType === 'project') PO dari RF ini memotong Budget Plan Detail jenis ini.@endif</div>
               </div>
             </div>
           </div>

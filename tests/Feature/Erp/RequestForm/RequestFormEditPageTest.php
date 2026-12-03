@@ -53,6 +53,22 @@ class RequestFormEditPageTest extends ErpTestCase
         $this->assertMatchesRegularExpression('/renderHiddenInputs\(\);\s*\}\s*renderTable\(\);/', $html);
     }
 
+    public function test_status_is_read_only_and_the_expense_type_is_one_radio_even_for_superadmin(): void
+    {
+        $admin = $this->makeUser('superadmin');
+        $rf = $this->rfWithTwoLines($admin);
+
+        $create = $this->actingInProject($admin)->get(route('erp.request-form.create', ['type' => 'non_project']))->assertOk()->getContent();
+        $edit = $this->get(route('erp.request-form.edit', $rf))->assertOk()->getContent();
+
+        foreach ([$create, $edit] as $html) {
+            $this->assertStringNotContainsString('name="status"', $html);
+            $this->assertStringNotContainsString('<select name="expense_type_id"', $html);
+            $this->assertStringContainsString('type="radio" name="expense_type_id"', $html);
+        }
+        $this->assertMatchesRegularExpression('/name="expense_type_id" value="'.$rf->expense_type_id.'" id="expense_type_'.$rf->expense_type_id.'"\s+checked/', $edit);
+    }
+
     public function test_rejected_rf_edit_page_also_loads_its_lines(): void
     {
         $user = $this->makeUser('staff');
