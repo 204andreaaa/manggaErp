@@ -15,6 +15,8 @@
     ['Project Code', '<b>'.e($sp->sub_project_code).'</b>'],
     ['Project Name', e($sp->name)],
     ['Account (Budget Parent)', $bp ? '<a class="sf-link" href="'.e(route('erp.budget-parents.show', $bp)).'">'.e($bp->name).'</a>' : '-'],
+    ['Customer', e($sp->customer ? $sp->customer->customer_code.' - '.$sp->customer->name : '-')],
+    ['KAM', e($sp->customer?->kam?->name ?? '-')],
     ['Last Modified', e($sp->updated_at?->format('Y/m/d H:i') ?? '-')],
   ];
   $right = [

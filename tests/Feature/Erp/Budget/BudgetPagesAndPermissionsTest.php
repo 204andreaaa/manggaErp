@@ -34,13 +34,14 @@ class BudgetPagesAndPermissionsTest extends ErpTestCase
         $wid = $this->createWid($sub, 1000, 'WID-DT-001');
 
         $this->postJson(route('erp.budget-parents.datatable'), ['draw' => 1, 'search' => ['value' => 'BP-DT']])
-            ->assertOk()->assertJsonPath('recordsFiltered', 1)->assertJsonPath('data.0.remaining_budget', '999,000.00');
+            ->assertOk()->assertJsonPath('recordsFiltered', 1)->assertJsonPath('data.0.remaining_budget', '0.00')->assertJsonPath('data.0.year', '2026');
 
         // codes link to their detail pages
         $subRow = $this->postJson(route('erp.sub-projects.datatable'), ['draw' => 1])->assertOk()->json('data.0');
         $this->assertStringContainsString('>SP-DT</a>', $subRow['sub_project_code']);
         $this->assertStringContainsString(route('erp.sub-projects.show', $sub), $subRow['sub_project_code']);
         $this->assertStringContainsString(route('erp.budget-parents.show', $parent), $subRow['budget_parent']);
+        $this->assertStringContainsString($this->shareOf($parent)->customer->name, $subRow['customer']);
 
         $widRow = $this->postJson(route('erp.work-items.datatable'), ['draw' => 1])->assertOk()->json('data.0');
         $this->assertStringContainsString('>WID-DT-001</a>', $widRow['wid_code']);
@@ -188,6 +189,6 @@ class BudgetPagesAndPermissionsTest extends ErpTestCase
     {
         $this->actingInProject($this->makeUser('budget_legacy', ['budgets.create']));
 
-        $this->postJson(route('erp.budget-parents.store'), ['budget_code' => 'LEGACY', 'name' => 'Legacy', 'total_budget' => 1000, 'status' => 'Active'])->assertOk();
+        $this->postJson(route('erp.budget-parents.store'), ['budget_code' => 'LEGACY', 'name' => 'Legacy', 'year' => 2026, 'total_budget' => 1000, 'status' => 'Active'])->assertOk();
     }
 }

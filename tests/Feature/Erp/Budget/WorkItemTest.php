@@ -16,14 +16,14 @@ class WorkItemTest extends ErpTestCase
         $this->loginAsBudgetAdmin();
     }
 
-    public function test_new_wid_starts_with_remaining_equal_to_allocated_and_cuts_the_parent(): void
+    public function test_new_wid_starts_with_remaining_equal_to_allocated_and_cuts_the_customer_share(): void
     {
         $parent = $this->createParent(1000000);
         $wid = $this->createWid($this->createSubProject($parent), 300000);
 
         $this->assertSame(300000.0, (float) $wid->allocated_budget);
         $this->assertSame(300000.0, (float) $wid->remaining_budget);
-        $this->assertSame(700000.0, $this->remaining($parent));
+        $this->assertSame(700000.0, $this->remaining($this->shareOf($parent)));
     }
 
     public function test_wid_code_is_generated_from_the_sub_project_when_left_empty(): void
@@ -51,7 +51,7 @@ class WorkItemTest extends ErpTestCase
         $this->assertFalse(ErpWorkItem::where('wid_code', 'WID-ZERO')->exists());
     }
 
-    public function test_wid_allocation_must_fit_in_the_parents_unallocated_amount(): void
+    public function test_wid_allocation_must_fit_in_the_customer_shares_unallocated_amount(): void
     {
         $parent = $this->createParent(1000000);
         $sub = $this->createSubProject($parent);
@@ -62,16 +62,16 @@ class WorkItemTest extends ErpTestCase
         ])->assertStatus(422);
 
         $this->assertStringContainsString('Alokasi Anggaran Melebihi Batas Pagu', $response->json('message'));
-        $this->assertStringContainsString('Sisa Pagu Tersedia: Rp 200.000', $response->json('message'));
+        $this->assertStringContainsString('Sisa Tersedia: Rp 200.000', $response->json('message'));
         $this->assertFalse(ErpWorkItem::where('wid_code', 'WID-OVER')->exists());
-        $this->assertSame(200000.0, $this->remaining($parent));
+        $this->assertSame(200000.0, $this->remaining($this->shareOf($parent)));
 
         // Exactly the remainder fits.
         $this->createWid($sub, 200000);
-        $this->assertSame(0.0, $this->remaining($parent));
+        $this->assertSame(0.0, $this->remaining($this->shareOf($parent)));
     }
 
-    public function test_updating_wid_allocation_adjusts_wid_remaining_and_parent(): void
+    public function test_updating_wid_allocation_adjusts_wid_remaining_and_the_customer_share(): void
     {
         $parent = $this->createParent(1000000);
         $sub = $this->createSubProject($parent);
@@ -85,7 +85,7 @@ class WorkItemTest extends ErpTestCase
         $wid->refresh();
         $this->assertSame(500000.0, (float) $wid->allocated_budget);
         $this->assertSame(400000.0, (float) $wid->remaining_budget);
-        $this->assertSame(500000.0, $this->remaining($parent));
+        $this->assertSame(500000.0, $this->remaining($this->shareOf($parent)));
     }
 
     public function test_updating_wid_allocation_is_refused_beyond_parent_or_below_what_is_used(): void
@@ -107,21 +107,21 @@ class WorkItemTest extends ErpTestCase
         $wid->refresh();
         $this->assertSame(300000.0, (float) $wid->allocated_budget);
         $this->assertSame(50000.0, (float) $wid->remaining_budget);
-        $this->assertSame(200000.0, $this->remaining($parent));
+        $this->assertSame(200000.0, $this->remaining($this->shareOf($parent)));
     }
 
-    public function test_deleting_an_unused_wid_returns_its_allocation_to_the_parent(): void
+    public function test_deleting_an_unused_wid_returns_its_allocation_to_the_customer_share(): void
     {
         $parent = $this->createParent(1000000);
         $wid = $this->createWid($this->createSubProject($parent), 350000);
-        $this->assertSame(650000.0, $this->remaining($parent));
+        $this->assertSame(650000.0, $this->remaining($this->shareOf($parent)));
 
         $this->deleteJson(route('erp.work-items.destroy', $wid))
             ->assertOk()
-            ->assertJson(['success' => 'Work Item deleted. Rp 350.000 kembali ke Budget Parent.']);
+            ->assertJson(['success' => 'Work Item deleted. Rp 350.000 kembali ke Budget Customer.']);
 
         $this->assertSoftDeleted($wid);
-        $this->assertSame(1000000.0, $this->remaining($parent));
+        $this->assertSame(1000000.0, $this->remaining($this->shareOf($parent)));
     }
 
     public function test_wid_used_by_annual_plan_and_kasbon_cannot_be_deleted(): void
@@ -139,7 +139,7 @@ class WorkItemTest extends ErpTestCase
         $this->assertStringContainsString('1 Annual Budget Plan', $message);
         $this->assertStringContainsString('1 Advance Request (kasbon)', $message);
         $this->assertNotNull($wid->fresh());
-        $this->assertSame(700000.0, $this->remaining($parent));
+        $this->assertSame(700000.0, $this->remaining($this->shareOf($parent)));
     }
 
     public function test_wid_used_by_expense_declaration_or_request_form_cannot_be_deleted(): void

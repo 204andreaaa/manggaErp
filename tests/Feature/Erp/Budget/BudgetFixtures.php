@@ -4,7 +4,9 @@ namespace Tests\Feature\Erp\Budget;
 
 use App\Models\Erp\AnnualBudgetPlan;
 use App\Models\Erp\BudgetPlanDetail;
+use App\Models\Erp\ErpBudgetCustomer;
 use App\Models\Erp\ErpBudgetParent;
+use App\Models\Erp\ErpCustomer;
 use App\Models\Erp\ErpSubProject;
 use App\Models\Erp\ErpWorkItem;
 use App\Models\Erp\MonthlyBudgetPlan;
@@ -32,6 +34,7 @@ trait BudgetFixtures
         $this->postJson(route('erp.budget-parents.store'), array_merge([
             'budget_code' => $code,
             'name' => 'Parent '.$code,
+            'year' => 2026,
             'total_budget' => $total,
             'status' => 'Active',
         ], $overrides))->assertOk();
@@ -39,11 +42,33 @@ trait BudgetFixtures
         return ErpBudgetParent::where('budget_code', $code)->firstOrFail();
     }
 
-    protected function createSubProject(ErpBudgetParent $parent, ?string $code = null): ErpSubProject
+    /** A customer's share of the parent (default: everything the parent has left). */
+    protected function createShare(ErpBudgetParent $parent, ?float $amount = null, ?ErpCustomer $customer = null): ErpBudgetCustomer
     {
+        $customer ??= ErpCustomer::create(['customer_code' => 'C'.Str::upper(Str::random(6)), 'name' => 'Customer '.Str::random(4), 'status' => 'active']);
+        $this->post(route('erp.budget-customers.store', $parent), [
+            'customer_id' => $customer->id,
+            'allocated_budget' => $amount ?? (float) $parent->fresh()->remaining_budget,
+        ])->assertSessionHasNoErrors()->assertSessionMissing('error');
+
+        return ErpBudgetCustomer::where('budget_parent_id', $parent->id)->where('customer_id', $customer->id)->firstOrFail();
+    }
+
+    /** The (first) customer share of a parent. */
+    protected function shareOf(ErpBudgetParent $parent): ErpBudgetCustomer
+    {
+        return $parent->budgetCustomers()->orderBy('id')->firstOrFail();
+    }
+
+    /** A code project under a customer share; a share of the whole parent is made when none is given. */
+    protected function createSubProject(ErpBudgetParent|ErpBudgetCustomer $owner, ?string $code = null): ErpSubProject
+    {
+        $share = $owner instanceof ErpBudgetCustomer
+            ? $owner
+            : ($owner->budgetCustomers()->first() ?? $this->createShare($owner));
         $code ??= 'SP-'.Str::upper(Str::random(6));
         $this->postJson(route('erp.sub-projects.store'), [
-            'budget_parent_id' => $parent->id,
+            'budget_customer_id' => $share->id,
             'sub_project_code' => $code,
             'name' => 'Sub '.$code,
         ])->assertOk();

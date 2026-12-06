@@ -70,8 +70,8 @@
           <select name="sub_project_id" id="create_sub_project_id" class="form-select" required>
             <option value="">-- Select Sub Project --</option>
             @foreach($subProjects as $sp)
-              <option value="{{ $sp->id }}" data-available="{{ $sp->available_budget }}" data-parent="{{ $sp->budgetParent->name ?? '' }} ({{ $sp->budgetParent->budget_code ?? '' }})">
-                {{ $sp->budgetParent->budget_code ?? '' }} | {{ $sp->sub_project_code }} - {{ $sp->name }}
+              <option value="{{ $sp->id }}" data-available="{{ $sp->available_budget }}" data-parent="{{ $sp->budgetCustomer ? 'Jatah '.$sp->budgetCustomer->label : ($sp->budgetParent->name ?? '').' ('.($sp->budgetParent->budget_code ?? '').')' }}">
+                {{ $sp->budgetParent->budget_code ?? '' }}{{ $sp->customer ? ' / '.$sp->customer->customer_code : '' }} | {{ $sp->sub_project_code }} - {{ $sp->name }}
               </option>
             @endforeach
           </select>
@@ -124,8 +124,8 @@
           <label class="form-label fw-semibold">Sub Project <span class="text-danger">*</span></label>
           <select name="sub_project_id" id="edit_sub_project_id" class="form-select" required>
             @foreach($subProjects as $sp)
-              <option value="{{ $sp->id }}" data-available="{{ $sp->available_budget }}" data-parent="{{ $sp->budgetParent->name ?? '' }} ({{ $sp->budgetParent->budget_code ?? '' }})">
-                {{ $sp->budgetParent->budget_code ?? '' }} | {{ $sp->sub_project_code }} - {{ $sp->name }}
+              <option value="{{ $sp->id }}" data-available="{{ $sp->available_budget }}" data-parent="{{ $sp->budgetCustomer ? 'Jatah '.$sp->budgetCustomer->label : ($sp->budgetParent->name ?? '').' ('.($sp->budgetParent->budget_code ?? '').')' }}">
+                {{ $sp->budgetParent->budget_code ?? '' }}{{ $sp->customer ? ' / '.$sp->customer->customer_code : '' }} | {{ $sp->sub_project_code }} - {{ $sp->name }}
               </option>
             @endforeach
           </select>

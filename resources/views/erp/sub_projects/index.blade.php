@@ -42,6 +42,7 @@
           <tr>
             <th style="width:8%;" class="text-uppercase fw-bold small">NO</th>
             <th class="text-uppercase fw-bold small">BUDGET PARENT</th>
+            <th class="text-uppercase fw-bold small">CUSTOMER</th>
             <th style="width:15%;" class="text-uppercase fw-bold small">SUB PROJECT CODE</th>
             <th class="text-uppercase fw-bold small">SUB PROJECT NAME</th>
             <th style="width:12%;" class="text-uppercase fw-bold small text-center">ACTIONS</th>
@@ -64,13 +65,14 @@
       </div>
       <div class="modal-body">
         <div class="mb-3">
-          <label class="form-label fw-semibold">Budget Parent <span class="text-danger">*</span></label>
-          <select name="budget_parent_id" class="form-select" required>
-            <option value="">-- Select Budget Parent --</option>
-            @foreach($budgetParents as $bp)
-              <option value="{{ $bp->id }}">{{ $bp->budget_code }} - {{ $bp->name }}</option>
+          <label class="form-label fw-semibold">Budget Customer <span class="text-danger">*</span></label>
+          <select name="budget_customer_id" class="form-select" required>
+            <option value="">-- Pilih Budget Parent / Customer --</option>
+            @foreach($budgetCustomers as $bc)
+              <option value="{{ $bc->id }}">{{ $bc->budgetParent?->name }} / {{ $bc->customer?->customer_code }} - {{ $bc->customer?->name }} (sisa {{ number_format((float) $bc->remaining_budget, 0, ',', '.') }})</option>
             @endforeach
           </select>
+          <div class="form-text">Jatah customer di Budget Parent tahun itu. Belum ada? Tambahkan dulu di halaman Budget Parent → Budget per Customer.</div>
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Sub Project Code <span class="text-danger">*</span></label>
@@ -102,12 +104,14 @@
       </div>
       <div class="modal-body">
         <div class="mb-3">
-          <label class="form-label fw-semibold">Budget Parent <span class="text-danger">*</span></label>
-          <select name="budget_parent_id" id="edit_budget_parent_id" class="form-select" required>
-            @foreach($budgetParents as $bp)
-              <option value="{{ $bp->id }}">{{ $bp->budget_code }} - {{ $bp->name }}</option>
+          <label class="form-label fw-semibold">Budget Customer <span class="text-danger">*</span></label>
+          <select name="budget_customer_id" id="edit_budget_customer_id" class="form-select" required>
+            <option value="">-- Pilih Budget Parent / Customer --</option>
+            @foreach($budgetCustomers as $bc)
+              <option value="{{ $bc->id }}">{{ $bc->budgetParent?->name }} / {{ $bc->customer?->customer_code }} - {{ $bc->customer?->name }} (sisa {{ number_format((float) $bc->remaining_budget, 0, ',', '.') }})</option>
             @endforeach
           </select>
+          <div class="form-text">Jatah customer di Budget Parent tahun itu. Belum ada? Tambahkan dulu di halaman Budget Parent → Budget per Customer.</div>
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Sub Project Code <span class="text-danger">*</span></label>
@@ -143,6 +147,7 @@ $(function () {
         columns: [
             { data: 'rownum',             name: 'id',                   className: 'align-middle fw-semibold', orderable: false },
             { data: 'budget_parent',      name: 'budgetParent.name',    className: 'align-middle' },
+            { data: 'customer',           name: 'budget_customer_id',   className: 'align-middle', orderable: false },
             { data: 'sub_project_code',   name: 'sub_project_code',     className: 'align-middle fw-bold' },
             { data: 'name',               name: 'name',                 className: 'align-middle' },
             { data: 'actions',            orderable: false, searchable: false, className: 'text-center align-middle' },
@@ -176,9 +181,9 @@ $(function () {
         }
     });
 
-    window.openEdit = function (id, budget_parent_id, sub_project_code, name) {
+    window.openEdit = function (id, budget_customer_id, sub_project_code, name) {
         $('#edit_id').val(id);
-        $('#edit_budget_parent_id').val(budget_parent_id);
+        $('#edit_budget_customer_id').val(budget_customer_id).trigger('change');
         $('#edit_sub_project_code').val(sub_project_code);
         $('#edit_name').val(name);
         $('#formEdit').attr('action', "{{ route('erp.sub-projects.update', ':id') }}".replace(':id', id));
@@ -225,11 +230,11 @@ $(function () {
     };
 
     // Initialize Select2
-    $('select[name="budget_parent_id"]').select2({
+    $('#formCreate select[name="budget_customer_id"]').select2({
         theme: 'bootstrap-5',
         dropdownParent: $('#modalCreate')
     });
-    $('#edit_budget_parent_id').select2({
+    $('#edit_budget_customer_id').select2({
         theme: 'bootstrap-5',
         dropdownParent: $('#modalEdit')
     });

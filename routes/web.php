@@ -64,6 +64,10 @@ Route::middleware(['auth', 'active'])->group(function () {
         // Budget Project System
         Route::post('budget-parents/datatable', [\App\Http\Controllers\Erp\ErpBudgetParentController::class, 'datatable'])->name('budget-parents.datatable');
         Route::resource('budget-parents', \App\Http\Controllers\Erp\ErpBudgetParentController::class)->except(['create', 'edit']);
+        // a customer's share of a Budget Parent (yearly budget)
+        Route::post('budget-parents/{budgetParent}/customers', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'store'])->name('budget-customers.store');
+        Route::put('budget-customers/{budgetCustomer}', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'update'])->name('budget-customers.update');
+        Route::delete('budget-customers/{budgetCustomer}', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'destroy'])->name('budget-customers.destroy');
         Route::get('department-spending', [\App\Http\Controllers\Erp\DepartmentSpendingController::class, 'index'])->name('department-spending.index');
         Route::get('department-spending/{department}', [\App\Http\Controllers\Erp\DepartmentSpendingController::class, 'show'])->name('department-spending.show');
 

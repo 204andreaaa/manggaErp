@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Erp;
 
 use App\Helpers\NotificationHelper;
 use App\Http\Controllers\Controller;
+use App\Models\Erp\ErpBudgetCustomer;
 use App\Models\Erp\ErpBudgetParent;
 use App\Models\Erp\ErpWorkItem;
 use App\Models\Erp\ErpSubProject;
@@ -18,16 +19,10 @@ class ErpWorkItemController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('work_items.view') || auth()->user()->hasPermission('budgets.view'), 403);
         
-        $subProjects = ErpSubProject::with('budgetParent')->orderBy('name')->get()->map(function($sp) {
-            $budgetParent = $sp->budgetParent;
-            if ($budgetParent) {
-                $totalAllocated = ErpWorkItem::whereHas('subProject', function($q) use ($budgetParent) {
-                    $q->where('budget_parent_id', $budgetParent->id);
-                })->sum('allocated_budget');
-                $sp->available_budget = max(0, $budgetParent->total_budget - $totalAllocated);
-            } else {
-                $sp->available_budget = 0;
-            }
+        $subProjects = ErpSubProject::with(['budgetParent', 'budgetCustomer.customer', 'budgetCustomer.budgetParent'])->orderBy('name')->get()->map(function ($sp) {
+            // what a new WID of this code project can still get (customer share, or the parent for older ones)
+            $sp->available_budget = $sp->budgetPool()['available'];
+
             return $sp;
         });
 
@@ -156,31 +151,11 @@ class ErpWorkItemController extends Controller
 
         DB::connection('tenant')->beginTransaction();
         try {
-            // Cek apakah alokasi melebihi budget parent
-            $budgetParent = $subProject->budgetParent;
-            
-            // Total alokasi semua WID di bawah Budget Parent ini
-            $totalAllocated = ErpWorkItem::whereHas('subProject', function($q) use ($budgetParent) {
-                $q->where('budget_parent_id', $budgetParent->id);
-            })->sum('allocated_budget');
-
-            $availableBudget = max(0, $budgetParent->total_budget - $totalAllocated);
-
-            if (($totalAllocated + $data['allocated_budget']) > $budgetParent->total_budget) {
-                $formattedTotal = number_format($budgetParent->total_budget, 0, ',', '.');
-                $formattedAllocated = number_format($totalAllocated, 0, ',', '.');
-                $formattedAvailable = number_format($availableBudget, 0, ',', '.');
-                $formattedInput = number_format($data['allocated_budget'], 0, ',', '.');
-                $suggestion = $availableBudget > 0
-                    ? "Anda menginput Rp {$formattedInput}. Mohon masukkan nominal maksimal Rp {$formattedAvailable}."
-                    : "Sisa pagu sudah habis (Rp 0). Naikkan Total Pagu Induk atau kurangi alokasi Work Item lain terlebih dahulu sebelum menambah WID baru.";
-
-                throw new \Exception("Alokasi Anggaran Melebihi Batas Pagu!\n\nInduk: {$budgetParent->name} ({$budgetParent->budget_code})\n• Total Pagu Induk: Rp {$formattedTotal}\n• Sudah Teralokasi: Rp {$formattedAllocated}\n• Sisa Pagu Tersedia: Rp {$formattedAvailable}\n\n{$suggestion}");
-            }
+            $this->assertFitsPool($subProject, (float) $data['allocated_budget']);
 
             $data['remaining_budget'] = $data['allocated_budget'];
             $workItem = ErpWorkItem::create($data);
-            ErpBudgetParent::recalculateRemaining($budgetParent->id);
+            $this->recalculatePools($subProject);
 
             DB::connection('tenant')->commit();
 
@@ -207,27 +182,8 @@ class ErpWorkItemController extends Controller
 
         DB::connection('tenant')->beginTransaction();
         try {
-            $subProject = ErpSubProject::with('budgetParent')->findOrFail($data['sub_project_id']);
-            $budgetParent = $subProject->budgetParent;
-            
-            $totalAllocated = ErpWorkItem::where('id', '!=', $workItem->id)
-                ->whereHas('subProject', function($q) use ($budgetParent) {
-                    $q->where('budget_parent_id', $budgetParent->id);
-                })->sum('allocated_budget');
-
-            $availableBudget = max(0, $budgetParent->total_budget - $totalAllocated);
-
-            if (($totalAllocated + $data['allocated_budget']) > $budgetParent->total_budget) {
-                $formattedTotal = number_format($budgetParent->total_budget, 0, ',', '.');
-                $formattedAllocated = number_format($totalAllocated, 0, ',', '.');
-                $formattedAvailable = number_format($availableBudget, 0, ',', '.');
-                $formattedInput = number_format($data['allocated_budget'], 0, ',', '.');
-                $suggestion = $availableBudget > 0
-                    ? "Anda menginput Rp {$formattedInput}. Mohon masukkan nominal maksimal Rp {$formattedAvailable}."
-                    : "Sisa pagu sudah habis (Rp 0). Naikkan Total Pagu Induk atau kurangi alokasi Work Item lain terlebih dahulu.";
-
-                throw new \Exception("Alokasi Anggaran Melebihi Batas Pagu!\n\nInduk: {$budgetParent->name} ({$budgetParent->budget_code})\n• Total Pagu Induk: Rp {$formattedTotal}\n• Sudah Teralokasi: Rp {$formattedAllocated}\n• Sisa Pagu Tersedia: Rp {$formattedAvailable}\n\n{$suggestion}");
-            }
+            $subProject = ErpSubProject::with(['budgetParent', 'budgetCustomer'])->findOrFail($data['sub_project_id']);
+            $this->assertFitsPool($subProject, (float) $data['allocated_budget'], $workItem->id);
 
             $diff = $data['allocated_budget'] - $workItem->allocated_budget;
             $data['remaining_budget'] = $workItem->remaining_budget + $diff;
@@ -236,9 +192,9 @@ class ErpWorkItemController extends Controller
                 throw new \Exception('Allocated budget cannot be less than already used budget');
             }
 
-            $oldParentId = $workItem->subProject?->budget_parent_id;
+            $oldSubProject = $workItem->subProject;
             $workItem->update($data);
-            ErpBudgetParent::recalculateRemaining($oldParentId, $budgetParent->id);
+            $this->recalculatePools($oldSubProject, $subProject);
 
             DB::connection('tenant')->commit();
 
@@ -263,14 +219,41 @@ class ErpWorkItemController extends Controller
             ], 422);
         }
 
-        $parentId = $workItem->subProject?->budget_parent_id;
+        $subProject = $workItem->subProject;
         $workItem->delete();
-        // The WID's allocation goes back to its Budget Parent.
-        ErpBudgetParent::recalculateRemaining($parentId);
+        // The WID's allocation goes back to its customer share (or Budget Parent).
+        $this->recalculatePools($subProject);
 
         NotificationHelper::pushLive('work_item', $workItem->id, 'deleted');
 
-        return response()->json(['success' => 'Work Item deleted. Rp '.number_format($workItem->allocated_budget, 0, ',', '.').' kembali ke Budget Parent.']);
+        return response()->json(['success' => 'Work Item deleted. Rp '.number_format($workItem->allocated_budget, 0, ',', '.').' kembali ke '.($subProject?->budget_customer_id ? 'Budget Customer' : 'Budget Parent').'.']);
+    }
+
+    /** Refuses a WID allocation larger than what its code project's budget has left. */
+    private function assertFitsPool(ErpSubProject $subProject, float $amount, ?int $exceptWorkItemId = null): void
+    {
+        $pool = $subProject->budgetPool($exceptWorkItemId);
+        if ($amount <= $pool['available'] + 0.005) {
+            return;
+        }
+
+        $money = fn ($v) => 'Rp '.number_format($v, 0, ',', '.');
+        $suggestion = $pool['available'] > 0
+            ? 'Anda menginput '.$money($amount).'. Mohon masukkan nominal maksimal '.$money($pool['available']).'.'
+            : ($subProject->budget_customer_id
+                ? 'Jatah customer ini sudah habis (Rp 0). Naikkan jatah customer di Budget Parent atau kurangi alokasi WID lain dulu.'
+                : 'Sisa pagu sudah habis (Rp 0). Naikkan Total Pagu Induk atau kurangi alokasi Work Item lain terlebih dahulu.');
+
+        throw new \Exception("Alokasi Anggaran Melebihi Batas Pagu!\n\n{$pool['label']}\n• Total: ".$money($pool['cap'])
+            ."\n• Sudah Teralokasi: ".$money($pool['used'])."\n• Sisa Tersedia: ".$money($pool['available'])."\n\n{$suggestion}");
+    }
+
+    /** Recomputes the remaining of the customer shares and Budget Parents of these code projects. */
+    private function recalculatePools(?ErpSubProject ...$subProjects): void
+    {
+        $subProjects = array_filter($subProjects);
+        ErpBudgetCustomer::recalculateRemaining(...array_map(fn ($sp) => $sp->budget_customer_id, $subProjects));
+        ErpBudgetParent::recalculateRemaining(...array_map(fn ($sp) => $sp->budget_parent_id, $subProjects));
     }
 
     /**

@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Erp;
 use App\Helpers\NotificationHelper;
 use App\Http\Controllers\Controller;
 use App\Models\Erp\ErpBudgetParent;
+use App\Models\Erp\ErpCustomer;
 use App\Models\Erp\ErpWorkItem;
-use App\Models\User;
 use App\Services\WorkItemUsage;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -16,14 +16,13 @@ class ErpBudgetParentController extends Controller
     public function index()
     {
         abort_unless(auth()->user()->hasPermission('budget_parents.view') || auth()->user()->hasPermission('budgets.view'), 403);
-        $users = User::orderBy('name')->get();
-        return view('erp.budget_parents.index', compact('users'));
+        return view('erp.budget_parents.index');
     }
 
     public function datatable(Request $r)
     {
         abort_unless(auth()->user()->hasPermission('budget_parents.view') || auth()->user()->hasPermission('budgets.view'), 403);
-        $columns = ['id', 'budget_code', 'name', 'total_budget', 'remaining_budget', 'status', 'updated_at'];
+        $columns = ['id', 'budget_code', 'name', 'year', 'total_budget', 'remaining_budget', 'status', 'updated_at'];
 
         $draw        = (int) $r->input('draw', 1);
         $start       = (int) $r->input('start', 0);
@@ -33,7 +32,7 @@ class ErpBudgetParentController extends Controller
         $orderCol    = $columns[$orderColIdx] ?? 'id';
         $search      = trim((string) $r->input('search.value', ''));
 
-        $base = ErpBudgetParent::with('kam');
+        $base = ErpBudgetParent::query();
 
         $recordsTotal = (clone $base)->count();
 
@@ -41,6 +40,7 @@ class ErpBudgetParentController extends Controller
             $base->where(function($q) use ($search){
                 $q->where('budget_code', 'like', "%{$search}%")
                   ->orWhere('name', 'like', "%{$search}%")
+                  ->orWhere('year', 'like', "%{$search}%")
                   ->orWhere('status', 'like', "%{$search}%");
             });
         }
@@ -51,7 +51,7 @@ class ErpBudgetParentController extends Controller
             ->skip($start)->take($length)->get()
             ->map(function ($c, $i) use ($start) {
                 $editBtn = (auth()->user()->hasPermission('budget_parents.update') || auth()->user()->hasPermission('budgets.update'))
-                    ? '<button class="btn btn-sm btn-warning text-white me-1" onclick="openEdit('.$c->id.','.js_attr($c->budget_code).','.js_attr($c->name).','.($c->kam_user_id ?: 'null').',\''.$c->total_budget.'\','.js_attr($c->status).')"><i class="bx bx-edit-alt"></i></button>'
+                    ? '<button class="btn btn-sm btn-warning text-white me-1" onclick="openEdit('.$c->id.','.js_attr($c->budget_code).','.js_attr($c->name).','.($c->year ?: 'null').',\''.$c->total_budget.'\','.js_attr($c->status).')"><i class="bx bx-edit-alt"></i></button>'
                     : '';
 
                 $deleteBtn = (auth()->user()->hasPermission('budget_parents.delete') || auth()->user()->hasPermission('budgets.delete'))
@@ -62,7 +62,7 @@ class ErpBudgetParentController extends Controller
                     'rownum'           => $start + $i + 1,
                     'budget_code'      => '<a href="'.e(route('erp.budget-parents.show', $c)).'">'.e($c->budget_code).'</a>',
                     'name'             => e($c->name),
-                    'kam'              => e($c->kam->name ?? '-'),
+                    'year'             => e($c->year ?? '-'),
                     'total_budget'     => number_format($c->total_budget, 2),
                     'remaining_budget' => number_format($c->remaining_budget, 2),
                     'status'           => e($c->status),
@@ -88,7 +88,7 @@ class ErpBudgetParentController extends Controller
         abort_unless(auth()->user()->hasPermission('budget_parents.view') || auth()->user()->hasPermission('budgets.view'), 403);
 
         $budgetParent->load([
-            'kam',
+            'budgetCustomers' => fn ($q) => $q->with(['customer.kam:id,name'])->withCount('subProjects'),
             'subProjects' => fn ($q) => $q->withCount('workItems')->orderBy('sub_project_code'),
             'annualBudgetPlans' => fn ($q) => $q->with('workItem')->orderByDesc('year')->orderBy('area'),
         ]);
@@ -102,7 +102,10 @@ class ErpBudgetParentController extends Controller
         // Plans are listed by the account they belong to (older ones may have no WID).
         $usage['annual'] = $budgetParent->annualBudgetPlans;
 
-        return view('erp.budget_parents.show', compact('budgetParent', 'workItems', 'usage'));
+        // customers that can still get a share of this year (active, not in it yet)
+        $customers = ErpCustomer::active()->whereNotIn('id', $budgetParent->budgetCustomers->pluck('customer_id'))->orderBy('name')->get();
+
+        return view('erp.budget_parents.show', compact('budgetParent', 'workItems', 'usage', 'customers'));
     }
 
     public function store(Request $r)
@@ -112,7 +115,7 @@ class ErpBudgetParentController extends Controller
         $data = $r->validate([
             'budget_code'  => ['required', 'max:50', Rule::unique('tenant.erp_budget_parents', 'budget_code')],
             'name'         => ['required', 'max:255'],
-            'kam_user_id'  => ['nullable', 'integer'],
+            'year'         => ['required', 'integer', 'min:2000', 'max:2100'],
             'total_budget' => ['required', 'numeric', 'min:0'],
             'status'       => ['required', 'max:50'],
         ]);
@@ -135,16 +138,16 @@ class ErpBudgetParentController extends Controller
         $data = $r->validate([
             'budget_code'  => ['required', 'max:50', Rule::unique('tenant.erp_budget_parents', 'budget_code')->ignore($budget->id)],
             'name'         => ['required', 'max:255'],
-            'kam_user_id'  => ['nullable', 'integer'],
+            'year'         => ['required', 'integer', 'min:2000', 'max:2100'],
             'total_budget' => ['required', 'numeric', 'min:0'],
             'status'       => ['required', 'max:50'],
         ]);
 
-        $allocated = $budget->allocatedToWorkItems();
+        $allocated = $budget->allocatedOut();
         $data['remaining_budget'] = $data['total_budget'] - $allocated;
 
         if ($data['remaining_budget'] < 0) {
-            return response()->json(['message' => 'Total Budget tidak boleh lebih kecil dari yang sudah dialokasikan ke WID (Rp '.number_format($allocated, 0, ',', '.').').'], 422);
+            return response()->json(['message' => 'Total Budget tidak boleh lebih kecil dari yang sudah dibagi ke customer / dialokasikan ke WID (Rp '.number_format($allocated, 0, ',', '.').').'], 422);
         }
 
         $budget->update($data);
@@ -158,6 +161,9 @@ class ErpBudgetParentController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('budget_parents.delete') || auth()->user()->hasPermission('budgets.delete'), 403);
         $budget = ErpBudgetParent::findOrFail($id);
+        if ($budget->budgetCustomers()->exists() || $budget->subProjects()->exists()) {
+            return response()->json(['message' => 'Budget Parent ini masih punya jatah customer atau Sub Project. Hapus atau pindahkan dulu.'], 422);
+        }
         $budget->delete();
 
         NotificationHelper::pushLive('budget_parent', $budget->id, 'deleted');

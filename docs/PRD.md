@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.17 |
+| **Versi PRD** | 1.18 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -444,33 +444,41 @@ Tombol **Simpan & Tambah Lagi** (seperti "Save & New") langsung membuka form rin
 ### 7.1 Hirarki budget
 ```
 Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop surat
- └─ Budget Parent (Account)      total_budget; pos budget PT per tahun, mis. "Mandau" MANDAU-2026
-     └─ Sub Project (Project)    proyek kerja, mis. Apjatel, JSI
-         └─ Work Item / WID      allocated_budget, remaining_budget
+ └─ Budget Parent (Account)      total_budget + tahun; budget project satu tahun, mis. "Budget 2027"
+     └─ Budget Customer          jatah satu customer (master Customer) di tahun itu, mis. IFT 10 M
+         └─ Sub Project (Project)    code project, mis. IFT1, IFT2
+             └─ Work Item / WID      allocated_budget, remaining_budget
              └─ Annual Budget Plan   per tahun + area + jenis pekerjaan
                  └─ Monthly Plan     per bulan (qty, revenue plan)
                      └─ Budget Plan Detail   per jenis biaya (direct/indirect)
 ```
 - "Project" di layar budget (mis. kotak Projects di detail Account) = **Sub Project**, bukan perusahaan/tenant.
+- Skema dari Finance (2026-12-06): Budget tahunan → Customer → Code project → WID → jenis biaya. Sisa mengalir berjenjang: Budget Parent dipotong jatah customer, jatah customer dipotong alokasi WID, WID dipotong Annual Plan.
 - **PO Project, Kasbon dan Expense Declaration** memotong **Budget Plan Detail**. WID hanya dipotong saat Annual Plan dibuat.
 
 ### 7.2 Budget Parent
-- Field: kode (unik, manual), nama, KAM (user), total budget, status.
-- Sisa = total − Σ alokasi WID di bawahnya. Total tidak boleh lebih kecil dari yang sudah dialokasikan.
+- Field: kode (unik, manual), nama, **tahun** (wajib), total budget, status. KAM tidak lagi di sini, pindah ke Customer ([§10.2](#102-customer)).
+- **Budget per Customer** (di halaman detail Budget Parent, permission `budget_parents.update`): tambah jatah customer (customer aktif, satu jatah per customer per Budget Parent), ubah nominal, hapus. Tabelnya menampilkan customer, KAM, jatah, dialokasikan ke WID, sisa dan jumlah Sub Project.
+  - Σ jatah customer ≤ total budget (pesan "Jatah melebihi sisa …").
+  - Jatah tidak boleh diturunkan di bawah yang sudah dialokasikan ke WID-nya; jatah yang masih dipakai Sub Project tidak bisa dihapus. Jatah yang dihapus kembali ke Budget Parent.
+- Sisa = total − Σ jatah customer − Σ alokasi WID Sub Project lama yang belum punya customer. Total tidak boleh lebih kecil dari itu.
+- Budget Parent yang masih punya jatah customer atau Sub Project tidak bisa dihapus.
 - Halaman detail bergaya Salesforce: Sub Project, WID, Annual Plan, RF, PO, Kasbon, Expense Declaration terkait.
 
 ### 7.3 Sub Project
-- Field: Budget Parent, kode (unik), nama.
-- Pindah parent → alokasi WID ikut pindah.
+- Field: **Budget Customer** (wajib, pilih "Budget Parent / customer"; Budget Parent ikut otomatis), kode (unik), nama. Daftar dan halaman detail menampilkan customer dan KAM-nya.
+- Pindah ke jatah customer lain → alokasi WID ikut pindah; ditolak bila sisa jatah tujuan tidak cukup untuk WID-nya.
+- Sub Project lama tanpa customer tetap jalan dan WID-nya langsung mengambil dari Budget Parent sampai diedit (saat diedit wajib memilih Budget Customer).
 
 ### 7.4 Work Item (WID)
 - Field: Sub Project, kode WID (otomatis bila kosong: `WID-{kode sub project tanpa SP-}-001`), nama, alokasi (> 0).
-- **Batas pagu:** Σ alokasi WID di satu Budget Parent ≤ total budget parent (pesan *"Alokasi Anggaran Melebihi Batas Pagu!"*).
+- **Batas pagu:** Σ alokasi WID di satu jatah customer ≤ jatah itu (pesan *"Alokasi Anggaran Melebihi Batas Pagu!"* dengan total, sudah teralokasi dan sisa jatah). Sub Project lama tanpa customer: dibatasi sisa Budget Parent. Hapus WID → alokasinya kembali ke jatah customer.
 - Alokasi tidak boleh diturunkan di bawah yang sudah terpakai.
 - **Hapus WID ditolak** bila sudah dipakai Annual Plan, Kasbon, Expense Declaration atau RF.
 - **Yang mengubah sisa WID:** dibuat (= alokasi), alokasi diubah, Annual Plan dibuat/diubah (dikurangi nominal plan). PO tidak lagi mengubah sisa WID.
 
 ### 7.5 Annual Budget Plan
+- Halaman detail menampilkan Customer dan Owner (KAM) dari customer code project WID-nya.
 - Field: WID, tahun, area, jenis pekerjaan, sub jenis, mata uang, nominal budget.
 - Kode: `{tahun}-{NNNN}`.
 - Kombinasi WID + tahun + area + jenis + sub jenis harus unik.
@@ -693,12 +701,12 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - Data lama (teks jenis biaya di Plan Detail dan Expense Declaration) dipindah ke ID saat migrasi; nama yang belum ada di daftar ditambahkan otomatis.
 
 ### 10.2 Customer
-**Tujuan:** daftar customer yang membayar perusahaan (mis. IFT, Surge, Aria, IOH) beserta KAM-nya. Ini langkah pertama skema budget project dari Finance (Budget Parent tahunan → Customer → Code project / Sub Project → WID → jenis biaya); jatah budget per customer dan pilihan customer di Invoice menyusul (lihat Lampiran).
+**Tujuan:** daftar customer yang membayar perusahaan (mis. IFT, Surge, Aria, IOH) beserta KAM-nya. Customer mendapat jatah budget per tahun di Budget Parent ([§7.2](#72-budget-parent)); pilihan customer di Invoice menyusul (lihat Lampiran).
 - **Per perusahaan** (tabel tenant `erp_customers`). Menu Finance → **Customer**.
 - **Field:** kode (wajib, unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (wajib), NPWP, alamat, nama / telepon / email kontak (email harus valid), **KAM** (Key Account Manager, pilih user aktif; KAM yang sudah terpasang tetap tampil walau usernya nonaktif), status Aktif / Nonaktif.
 - Daftar default menampilkan customer **Aktif**; filter status (Aktif / Nonaktif / Semua) dan pencarian kode, nama, NPWP, nama kontak.
-- **Hapus hanya bila belum dipakai.** Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap. (Saat ini belum ada data yang memakai customer.)
-- KAM di Budget Parent masih ada; pindah ke Customer saat Budget Parent diberi jatah per customer.
+- **Hapus hanya bila belum dipakai** (punya jatah di Budget Parent mana pun). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap.
+- KAM hanya ada di Customer (kolom KAM Budget Parent dihapus).
 
 ---
 
@@ -838,7 +846,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
 ### 13.2 Tabel utama
 - **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types.
-- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
+- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_budget_customers, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
 
 ### 13.3 Perintah operasional
 | Perintah | Fungsi |
@@ -859,7 +867,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-06: **460 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-06: **468 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -880,6 +888,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-06 | 1.18 | **Budget per Customer** (skema Finance): Budget Parent = budget tahunan (kolom Tahun wajib; kolom KAM dihapus, KAM di Customer). Di halaman Budget Parent ada **Budget per Customer**: jatah tiap customer aktif (satu per tahun), Σ jatah ≤ total, tidak bisa diturunkan di bawah alokasi WID-nya. Sub Project wajib memilih Budget Customer (Budget Parent ikut otomatis), pindah jatah dicek sisa tujuan. **Alokasi WID dibatasi sisa jatah customer** (bukan lagi total Budget Parent); Sub Project lama tanpa customer tetap mengambil dari Budget Parent. Sisa Budget Parent = total − Σ jatah customer − WID Sub Project lama. Budget Parent yang masih punya jatah/Sub Project tidak bisa dihapus; customer yang punya jatah tidak bisa dihapus. Customer dan KAM tampil di daftar/detail Sub Project dan detail Annual Plan. |
 | 2026-12-06 | 1.17 | **Master Customer** per perusahaan (menu Finance → Customer): kode, nama, NPWP, alamat, kontak, KAM, status. Permission baru `customers.view/create/update/delete`: Finance mengelola (head finance juga boleh hapus), CEO lihat + menu, role project lihat tanpa menu (untuk memilih customer code project nanti); role lain bisa diberi lewat menu Roles (migrasi master `2026_12_06_000001`). Customer yang sudah dipakai hanya bisa dinonaktifkan. Langkah pertama skema budget Finance (Budget Parent tahunan → Customer → Sub Project → WID → jenis biaya). |
 | 2026-12-03 | 1.16 | **RF wajib satu Jenis Biaya dan PO Project memotong Budget Plan Detail.** RF/PR/PO memakai satu jenis dari master Jenis Biaya (menggantikan 7 centang Expense Categories; data lama → jenis centang pertama, Material-Equipment = Materials); PR dan PO mengikuti RF. Item RF Project menyimpan Area / Jenis Pekerjaan / Sub Jenis (hanya Annual Plan WID itu di tahun RF). PO Project memesan Budget Plan Detail (WID + area item, bulan tanggal PO, jenis RF) saat **submit** dan ditolak bila tidak cukup; dicek ulang di approve terakhir; Approved = realisasi (kolom Actual PO di Monthly Plan, ikut total aktual); Rejected/Cancelled/Unlock otomatis mengembalikan. Halaman PO menampilkan kotak Budget (sisa, PO ini, sisa setelah PO). Form RF: Jenis Biaya berupa radio button; dropdown Status untuk superadmin (yang tidak pernah disimpan) dihapus, status hanya tampil. PO tidak lagi memotong sisa WID (dulu terhitung dua kali dengan Annual Plan dan tak pernah ditolak). Jenis biaya yang dipakai RF/PR/PO juga tidak bisa dihapus. |
 | 2026-12-02 | 1.15 | **Master Jenis Biaya** (hanya superadmin): satu daftar untuk semua perusahaan (kode, nama, status) dipakai Budget Plan Detail, Kasbon dan Expense Declaration; data menyimpan ID sehingga ganti nama aman; jenis yang sudah dipakai hanya bisa dinonaktifkan; kode `OTHER` (Other Expense) dikunci untuk aturan pecah deklarasi kasbon. Form kasbon kini juga punya Materials-Subcon. Data lama dipindah ke ID saat migrasi. Urutan menu Admin Project mengikuti hirarki budget (Budget Parents → Sub Projects → WID → Budget Plans → Pengeluaran Departemen). |
@@ -944,7 +953,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Pengingat STNK/pajak/sewa baru berupa tanda di halaman, belum notifikasi.
 
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
-- Skema Finance (2026-12-06), belum dibuat: Budget Parent = budget tahunan (diberi kolom Tahun); **Budget Customer** = jatah satu customer di satu Budget Parent; Sub Project memilih Budget Customer; alokasi WID diambil dari sisa jatah customer; KAM pindah dari Budget Parent ke Customer; halaman rekap pohon Tahun → Customer → Code project → WID → jenis biaya. Approval otomatis ke KAM customer (dokumen dan level mana) masih dibahas.
+- Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Belum: halaman rekap pohon Tahun → Customer → Code project → WID → jenis biaya; approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
 - Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
 - Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
 - Data transaksi di lokal dan server masih data testing dan akan dibersihkan (akun, karyawan dan role tetap).

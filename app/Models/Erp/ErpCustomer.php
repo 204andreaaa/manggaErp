@@ -21,10 +21,16 @@ class ErpCustomer extends Model
 
     /**
      * Tenant tables that point at a customer through `customer_id`: table => label.
-     * The budget tree (customer budget per Budget Parent) and invoices join this
-     * list when they start using customers.
+     * Invoices join this list when they start using customers.
      */
-    public const USED_IN = [];
+    public const USED_IN = [
+        'erp_budget_customers' => 'Budget Customer',
+    ];
+
+    public function budgets()
+    {
+        return $this->hasMany(ErpBudgetCustomer::class, 'customer_id');
+    }
 
     protected $fillable = [
         'customer_code',
