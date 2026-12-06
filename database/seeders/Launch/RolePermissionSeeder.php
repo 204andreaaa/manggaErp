@@ -32,6 +32,7 @@ class RolePermissionSeeder extends Seeder
         'expense_declarations.view', 'expense_declarations.create',
         'request_forms.update',
         'purchase_orders.view', 'goods_receipts.view', 'invoices.view', 'products.view',
+        'customers.view',
     ];
 
     private const PROJECT_MENUS = [
@@ -89,10 +90,11 @@ class RolePermissionSeeder extends Seeder
         'expense_declarations.view', 'expense_declarations.approve',
         'annual_budget_plans.view', 'department_spending.view',
         'budget_parents.view', 'sub_projects.view', 'work_items.view',
+        'customers.view', 'customers.create', 'customers.update', 'customers.delete',
     ];
 
     private const FINANCE_MENUS = [
-        'purchase_orders', 'invoices', 'payment_advices', 'payment_advice_details', 'advance_requests',
+        'purchase_orders', 'invoices', 'customers', 'payment_advices', 'payment_advice_details', 'advance_requests',
         'expense_declarations', 'annual_budget_plans', 'department_spending',
     ];
 
@@ -116,14 +118,30 @@ class RolePermissionSeeder extends Seeder
         'payment_advices.view', 'payment_advice_details.view', 'payment_advice_details.approve',
         'payment_advice_details.reject', 'payment_advice_details.mark_paid',
         'invoices.view', 'stocks.view', 'warehouses.view', 'products.view', 'vehicles.view',
-        'departments.view', 'employees.view', 'approval_configs.view',
+        'departments.view', 'employees.view', 'approval_configs.view', 'customers.view',
     ];
 
     private const CEO_MENUS = [
         'budget_parents', 'sub_projects', 'work_items', 'annual_budget_plans', 'department_spending',
         'advance_requests', 'expense_declarations', 'purchase_orders', 'goods_receipts', 'suppliers', 'payment_terms',
         'invoices', 'payment_advices', 'payment_advice_details', 'stocks', 'warehouses', 'products', 'vehicles',
-        'departments', 'employees', 'approval_configs',
+        'departments', 'employees', 'approval_configs', 'customers',
+    ];
+
+    /**
+     * Customer access given to the existing roles when the master Customer arrived
+     * (the 2026_12_06 master migration): slug => [permissions, menus]. Same as the
+     * lists above.
+     */
+    public const CUSTOMER_GRANTS = [
+        'head_finance' => [['customers.view', 'customers.create', 'customers.update', 'customers.delete'], ['customers']],
+        'finance' => [['customers.view', 'customers.create', 'customers.update'], ['customers']],
+        'ceo' => [['customers.view'], ['customers']],
+        'head_project' => [['customers.view'], []],
+        'admin_project' => [['customers.view'], []],
+        'project_manager' => [['customers.view'], []],
+        'project_coordinator' => [['customers.view'], []],
+        'staff_project' => [['customers.view'], []],
     ];
 
     /** What a staff member does not get compared to the head of the same division. */

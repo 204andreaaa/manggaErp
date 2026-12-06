@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.16 |
+| **Versi PRD** | 1.17 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -678,6 +678,7 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 | Payment Terms | Lihat [§6.1](#61-payment-terms-top) | |
 | Supplier | Kode (otomatis `SUP-001`), nama, klasifikasi, industri, produk/jasa, payment terms, alamat, telepon, fax, website, bank, rekening, catatan; kontak (nama, jabatan, email, telepon); lampiran (jpg/png/pdf maks 10 MB) | Halaman detail menampilkan jumlah PO |
 | Gudang | Kode (otomatis `WH001`), nama, tipe, alamat, telepon, tanggal stock take, koordinat, kapasitas, nilai, aktif | Hanya gudang aktif yang muncul di PO dan filter stok |
+| Customer | Lihat [§10.2](#102-customer) | |
 
 - Produk **fisik** menambah stok saat GR; produk **jasa** tidak.
 
@@ -690,6 +691,14 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - **Hapus hanya bila belum dipakai** di perusahaan mana pun (Budget Plan Detail, Expense Declaration, RF, PR atau PO, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di form baru, data lama tetap. Bila salah satu database perusahaan tidak bisa dicek, hapus ditolak.
 - **Kode `OTHER` dikunci:** kasbon jenis ini boleh dideklarasikan ke jenis lain (§7.9), jadi kodenya tidak bisa diganti, tidak bisa dinonaktifkan dan tidak bisa dihapus; namanya boleh diganti.
 - Data lama (teks jenis biaya di Plan Detail dan Expense Declaration) dipindah ke ID saat migrasi; nama yang belum ada di daftar ditambahkan otomatis.
+
+### 10.2 Customer
+**Tujuan:** daftar customer yang membayar perusahaan (mis. IFT, Surge, Aria, IOH) beserta KAM-nya. Ini langkah pertama skema budget project dari Finance (Budget Parent tahunan → Customer → Code project / Sub Project → WID → jenis biaya); jatah budget per customer dan pilihan customer di Invoice menyusul (lihat Lampiran).
+- **Per perusahaan** (tabel tenant `erp_customers`). Menu Finance → **Customer**.
+- **Field:** kode (wajib, unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (wajib), NPWP, alamat, nama / telepon / email kontak (email harus valid), **KAM** (Key Account Manager, pilih user aktif; KAM yang sudah terpasang tetap tampil walau usernya nonaktif), status Aktif / Nonaktif.
+- Daftar default menampilkan customer **Aktif**; filter status (Aktif / Nonaktif / Semua) dan pencarian kode, nama, NPWP, nama kontak.
+- **Hapus hanya bila belum dipakai.** Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap. (Saat ini belum ada data yang memakai customer.)
+- KAM di Budget Parent masih ada; pindah ke Customer saat Budget Parent diberi jatah per customer.
 
 ---
 
@@ -757,6 +766,7 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Payment | `payment_advices.view/update/delete`; `payment_advice_details.view/update_invoice/submit/approve/reject/mark_paid`; `payment_terms.*`; `invoices.view/create/update/delete` (tagihan ke customer) |
 | Gudang | `stocks.view/adjust`; `warehouses.*` |
 | Kendaraan | `vehicles.view/create/update/delete` |
+| Customer | `customers.view/create/update/delete` |
 | Master | `products.view/create/update/delete/export` (juga berlaku untuk Family, Type, Brand, Model, UOM, Currency); `suppliers.*` |
 | HR | `departments.*`, `employees.*`, `hr_attendances.view/manage`, `hr_payroll.view/manage` |
 | Sistem | `users.view/create/update/delete/bulk_delete/export/export_seeder`, `roles.*`, `projects.*`, `approval_configs.view/create/delete`, `custom_reports.view/create/export/delete` |
@@ -792,13 +802,13 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 | Role | Permission (head) | Menu |
 |---|---|---|
 | superadmin, admin | Semua | Semua |
-| head_project, admin_project (staff: project_manager, project_coordinator, staff_project) | Budget Parent / Sub Project / WID penuh; Budget Plan view/create; kasbon dan expense view/create; RF update; lihat PO, GR, invoice, produk | WID, Sub Project, Budget Parent, Budget Plans, Kasbon, Expense, PO, Produk |
+| head_project, admin_project (staff: project_manager, project_coordinator, staff_project) | Budget Parent / Sub Project / WID penuh; Budget Plan view/create; kasbon dan expense view/create; RF update; lihat PO, GR, invoice, produk, customer | WID, Sub Project, Budget Parent, Budget Plans, Kasbon, Expense, PO, Produk |
 | head_procurement (staff: procurement) | RF update/approve/reject; PO penuh; GR view/print; supplier dan payment terms penuh; produk penuh + export; stocks.view | PO, Supplier, Payment Terms, Produk dan atributnya |
 | head_logistic (staff: logistik) | Buat/hapus PR; PO view/print; GR penuh; stok view/adjust; gudang penuh; lihat supplier dan produk | PO, GR, Stok, Gudang, Produk, UOM |
 | general_affair | RF update; PO view/print; GR view/create/update/verify/print; products.view; kendaraan penuh | PO, GR, Produk, Kendaraan |
-| head_finance (staff: finance) | PO view/print; PA view/update/delete; semua permission termin; invoice penuh; kasbon view/approve/pay; expense view/approve; Budget Plan view; Pengeluaran Departemen; lihat GR, supplier, payment terms, budget project | PO, Invoice, PA, Kasbon, Expense, Budget Plans, Pengeluaran Departemen |
+| head_finance (staff: finance) | PO view/print; PA view/update/delete; semua permission termin; invoice penuh; customer penuh (staff tanpa hapus); kasbon view/approve/pay; expense view/approve; Budget Plan view; Pengeluaran Departemen; lihat GR, supplier, payment terms, budget project | PO, Invoice, Customer, PA, Kasbon, Expense, Budget Plans, Pengeluaran Departemen |
 | head_hr (staff: hrd) | Departemen, karyawan, absensi, payroll penuh | Departemen, Karyawan, Absensi, Payroll |
-| ceo | Lihat semua modul bisnis; approve/reject RF, PO, termin, kasbon, expense; tandai termin lunas; approval_configs.view | Semua modul bisnis (tanpa absensi, payroll, sistem selain Approval Config) |
+| ceo | Lihat semua modul bisnis (termasuk customer); approve/reject RF, PO, termin, kasbon, expense; tandai termin lunas; approval_configs.view | Semua modul bisnis (tanpa absensi, payroll, sistem selain Approval Config) |
 
 ---
 
@@ -828,7 +838,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
 ### 13.2 Tabel utama
 - **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types.
-- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
+- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
 
 ### 13.3 Perintah operasional
 | Perintah | Fungsi |
@@ -849,7 +859,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-03: **455 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-06: **460 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -870,6 +880,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-06 | 1.17 | **Master Customer** per perusahaan (menu Finance → Customer): kode, nama, NPWP, alamat, kontak, KAM, status. Permission baru `customers.view/create/update/delete`: Finance mengelola (head finance juga boleh hapus), CEO lihat + menu, role project lihat tanpa menu (untuk memilih customer code project nanti); role lain bisa diberi lewat menu Roles (migrasi master `2026_12_06_000001`). Customer yang sudah dipakai hanya bisa dinonaktifkan. Langkah pertama skema budget Finance (Budget Parent tahunan → Customer → Sub Project → WID → jenis biaya). |
 | 2026-12-03 | 1.16 | **RF wajib satu Jenis Biaya dan PO Project memotong Budget Plan Detail.** RF/PR/PO memakai satu jenis dari master Jenis Biaya (menggantikan 7 centang Expense Categories; data lama → jenis centang pertama, Material-Equipment = Materials); PR dan PO mengikuti RF. Item RF Project menyimpan Area / Jenis Pekerjaan / Sub Jenis (hanya Annual Plan WID itu di tahun RF). PO Project memesan Budget Plan Detail (WID + area item, bulan tanggal PO, jenis RF) saat **submit** dan ditolak bila tidak cukup; dicek ulang di approve terakhir; Approved = realisasi (kolom Actual PO di Monthly Plan, ikut total aktual); Rejected/Cancelled/Unlock otomatis mengembalikan. Halaman PO menampilkan kotak Budget (sisa, PO ini, sisa setelah PO). Form RF: Jenis Biaya berupa radio button; dropdown Status untuk superadmin (yang tidak pernah disimpan) dihapus, status hanya tampil. PO tidak lagi memotong sisa WID (dulu terhitung dua kali dengan Annual Plan dan tak pernah ditolak). Jenis biaya yang dipakai RF/PR/PO juga tidak bisa dihapus. |
 | 2026-12-02 | 1.15 | **Master Jenis Biaya** (hanya superadmin): satu daftar untuk semua perusahaan (kode, nama, status) dipakai Budget Plan Detail, Kasbon dan Expense Declaration; data menyimpan ID sehingga ganti nama aman; jenis yang sudah dipakai hanya bisa dinonaktifkan; kode `OTHER` (Other Expense) dikunci untuk aturan pecah deklarasi kasbon. Form kasbon kini juga punya Materials-Subcon. Data lama dipindah ke ID saat migrasi. Urutan menu Admin Project mengikuti hirarki budget (Budget Parents → Sub Projects → WID → Budget Plans → Pengeluaran Departemen). |
 | 2026-11-30 | 1.14 | Fitur baru **Log Aktivitas** (hanya superadmin): semua data dibuat/diubah/dihapus di semua modul dan perusahaan, perubahan role dan akses perusahaan, login/logout/gagal login; nilai lama → baru per field; password dan data sensitif HR tidak pernah dicatat. Masa simpan 5 tahun lewat `activity-logs:prune`. Edit item RF kini lewat model agar tercatat (kolom yang disimpan sama). |
@@ -915,7 +926,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Tabel master `companies` dan export lama yang memakainya (tidak dipanggil dari mana pun) belum dihapus.
 
 **Invoice customer — perlu dikonfirmasi ke Finance**
-- Perlu master Customer, atau cukup teks bebas?
+- Master Customer sudah ada (§10.2), tapi Invoice masih mengetik nama customer. Disepakati: invoice baru wajib memilih customer dari master, dengan tombol tambah customer cepat di form invoice (belum dibuat).
 - Daftar pilihan Terms yang sebenarnya (baru diketahui "Final Payment" dan "DP I").
 - Rincian USD: dibayar dalam USD atau dikonversi ke IDR? Saat ini total USD hanya ditampilkan, tidak ikut status pembayaran.
 - Isi Payment Detail yang sebenarnya (bukti transfer, rekening penerima, potongan).
@@ -933,6 +944,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Pengingat STNK/pajak/sewa baru berupa tanda di halaman, belum notifikasi.
 
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
+- Skema Finance (2026-12-06), belum dibuat: Budget Parent = budget tahunan (diberi kolom Tahun); **Budget Customer** = jatah satu customer di satu Budget Parent; Sub Project memilih Budget Customer; alokasi WID diambil dari sisa jatah customer; KAM pindah dari Budget Parent ke Customer; halaman rekap pohon Tahun → Customer → Code project → WID → jenis biaya. Approval otomatis ke KAM customer (dokumen dan level mana) masih dibahas.
 - Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
 - Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
 - Data transaksi di lokal dan server masih data testing dan akan dibersihkan (akun, karyawan dan role tetap).

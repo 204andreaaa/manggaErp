@@ -201,6 +201,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('invoices/tax-settings', [\App\Http\Controllers\Erp\InvoiceController::class, 'taxSettings'])->name('invoices.tax-settings');
         Route::put('invoices/tax-settings', [\App\Http\Controllers\Erp\InvoiceController::class, 'updateTaxSettings'])->name('invoices.tax-settings.update');
         Route::resource('invoices', \App\Http\Controllers\Erp\InvoiceController::class);
+
+        // Master Customer (per company), Finance
+        Route::resource('customers', \App\Http\Controllers\Erp\CustomerController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::post('invoices/{invoice}/details', [\App\Http\Controllers\Erp\InvoiceController::class, 'storeDetail'])->name('invoices.details.store');
         Route::delete('invoice-details/{detail}', [\App\Http\Controllers\Erp\InvoiceController::class, 'destroyDetail'])->name('invoice-details.destroy');
         Route::post('invoices/{invoice}/payments', [\App\Http\Controllers\Erp\InvoiceController::class, 'storePayment'])->name('invoices.payments.store');

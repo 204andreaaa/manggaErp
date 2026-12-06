@@ -96,6 +96,14 @@ return [
             'permissions' => ['invoices.view', 'invoices.create', 'invoices.update', 'invoices.delete'],
         ],
         [
+            'key'         => 'customers',
+            'label'       => 'Customer',
+            'route'       => 'erp.customers.index',
+            'group'       => 'finance',
+            'icon'        => 'bx bx-buildings',
+            'permissions' => ['customers.view', 'customers.create', 'customers.update', 'customers.delete'],
+        ],
+        [
             'key'         => 'payment_advices',
             'label'       => 'Payment Advices (PA)',
             'route'       => 'erp.payment-advices.index',

@@ -21,7 +21,7 @@ $isAdminProject = $isSuperAdmin || $u?->canSeeMenu('work_items') || $u?->canSeeM
 $isLogistikRole = $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses');
 $isGA           = $isSuperAdmin || $u?->hasRole('general_affair') || ($u?->canSeeMenu('goods_receipts') && !$isLogistikRole) || $u?->canSeeMenu('vehicles');
 $isProcurement  = $isSuperAdmin || $u?->hasRole('procurement') || $u?->hasPermission('purchase_orders.create') || $u?->canSeeMenu('suppliers') || $u?->canSeeMenu('payment_terms');
-$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices');
+$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers');
 // Budget plans / department spending sit with Admin Project, or with Finance for finance people
 $budgetInFinance = !$isAdminProject && $isFinance;
 $canSeeBudgetPlans = $isSuperAdmin || $u?->canSeeMenu('annual_budget_plans');
@@ -107,6 +107,7 @@ $isProcurementOpen = request()->routeIs('erp.procurement.dashboard')
 $isFinanceOpen = request()->routeIs('erp.payment-advices.*')
     || request()->routeIs('erp.payment-advice-details.*')
     || request()->routeIs('erp.invoices.*')
+    || request()->routeIs('erp.customers.*')
     || ($isBudgetRoute && $budgetInFinance);
 
 $isLogistikOpen = request()->routeIs('erp.stocks.*')
@@ -418,6 +419,14 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     <a href="{{ $rl('erp.invoices.index') }}" class="menu-link">
                         <i class="bx bx-receipt me-2"></i>
                         <div class="text-truncate">Invoice (Tagihan Customer)</div>
+                    </a>
+                </li>
+                @endif
+                @if($isSuperAdmin || $u?->canSeeMenu('customers'))
+                <li class="menu-item {{ request()->routeIs('erp.customers.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.customers.index') }}" class="menu-link">
+                        <i class="bx bx-buildings me-2"></i>
+                        <div class="text-truncate">Customer</div>
                     </a>
                 </li>
                 @endif

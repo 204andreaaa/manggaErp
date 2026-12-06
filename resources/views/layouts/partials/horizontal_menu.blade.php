@@ -17,7 +17,7 @@ $isAdminProject = $isSuperAdmin || $u?->canSeeMenu('work_items') || $u?->canSeeM
 $isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses');
 $isGA           = $isSuperAdmin || $u?->hasRole('general_affair') || ($u?->canSeeMenu('goods_receipts') && !$isLogistik) || $u?->canSeeMenu('vehicles');
 $isProcurement  = $isSuperAdmin || $u?->hasPermission('purchase_orders.create') || $u?->canSeeMenu('suppliers') || $u?->canSeeMenu('payment_terms');
-$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices');
+$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers');
 $isHRIS         = $isSuperAdmin || $u?->canSeeMenu('employees') || $u?->canSeeMenu('departments') || $u?->canSeeMenu('hr_attendances') || $u?->canSeeMenu('hr_payroll');
 $budgetInFinance = !$isAdminProject && $isFinance;
 $canSeeBudgetPlans = $isSuperAdmin || $u?->canSeeMenu('annual_budget_plans');
@@ -211,7 +211,7 @@ if ($isGA || $isLogistik) {
             {{-- Finance --}}
             @if($isFinance)
             <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.payment-advices.*') || request()->routeIs('erp.payment-advice-details.*') || request()->routeIs('erp.invoices.*') ? 'active' : '' }}"
+                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.payment-advices.*') || request()->routeIs('erp.payment-advice-details.*') || request()->routeIs('erp.invoices.*') || request()->routeIs('erp.customers.*') ? 'active' : '' }}"
                    href="javascript:void(0)" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
                     <i class="bx bx-credit-card me-1 text-success"></i> Finance
                 </a>
@@ -220,6 +220,13 @@ if ($isGA || $isLogistik) {
                     <li>
                         <a class="dropdown-item {{ request()->routeIs('erp.invoices.*') ? 'active' : '' }}" href="{{ $rl('erp.invoices.index') }}">
                             <i class="bx bx-receipt me-2"></i> Invoice (Tagihan Customer)
+                        </a>
+                    </li>
+                    @endif
+                    @if($isSuperAdmin || $u?->canSeeMenu('customers'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.customers.*') ? 'active' : '' }}" href="{{ $rl('erp.customers.index') }}">
+                            <i class="bx bx-buildings me-2"></i> Customer
                         </a>
                     </li>
                     @endif
