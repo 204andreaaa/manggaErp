@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.19 |
+| **Versi PRD** | 1.20 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -869,11 +869,12 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 | `php artisan db:seed` (DatabaseSeeder) | Data demo: **mengosongkan** budget, produk dan approval config, menimpa permission role. Hanya lokal, **jangan di production** |
 | `php artisan activity-logs:prune` | Pratinjau jumlah log yang lebih tua dari 5 tahun; `--execute` menghapusnya, `--years=N` mengganti masa simpan |
 | `php artisan app:fresh --seed` | Reset total (hanya lokal, **jangan di production**) |
+| `php artisan erp:reset-test-data` | Menghitung data testing yang akan dihapus di **semua perusahaan aktif** (tidak menghapus apa pun). Dengan `--execute` (+ pertanyaan konfirmasi; `--force` melewatinya) mengosongkan: RF, PR, PO, GR, stok, PA/SID, invoice (+ rincian, pembayaran), Budget Parent, jatah customer, Sub Project, WID, Annual/Monthly Plan, Budget Plan Detail, kasbon, expense declaration, ADVEXNPJ, putaran approval, **customer, kendaraan**, notifikasi dan log aktivitas per perusahaan; di master: notifikasi, log aktivitas, pengajuan akun. Nomor urut mulai lagi dari 1. **Tetap:** user, role & permission, akses perusahaan, perusahaan, karyawan, departemen, jenis biaya, setting, approval config, supplier, produk (+ family/type/brand/model/UOM/mata uang), gudang, payment terms. File upload lama tidak dihapus. **Backup database dulu.** |
 
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-06: **473 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-06: **474 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -894,6 +895,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-06 | 1.20 | Perintah baru **`erp:reset-test-data`** untuk mulai testing dari nol di server: tanpa `--execute` hanya menghitung; dengan `--execute` mengosongkan semua transaksi, struktur budget, customer dan kendaraan di semua perusahaan, plus notifikasi, log aktivitas dan pengajuan akun. User, role & permission, perusahaan, karyawan, departemen, jenis biaya, approval config dan master data (supplier, produk, gudang, payment terms) tetap. |
 | 2026-12-06 | 1.19 | **Invoice memilih Customer dari master** (wajib untuk invoice baru, customer aktif; NPWP dan alamat tampil), dengan tombol **+ Customer Baru** di form invoice yang langsung menyimpan dan memilih customer. Nama customer saat itu tetap disimpan; invoice lama tanpa customer tetap jalan. Customer yang dipakai invoice tidak bisa dihapus. **Halaman Rekap Budget** (pemegang `budget_parents.view`): pohon Budget Parent → Customer → Code project → WID → Jenis Biaya dengan budget, dibagi, belum dibagi, plan, terpakai dan sisa, filter tahun dan Budget Parent. |
 | 2026-12-06 | 1.18 | **Budget per Customer** (skema Finance): Budget Parent = budget tahunan (kolom Tahun wajib; kolom KAM dihapus, KAM di Customer). Di halaman Budget Parent ada **Budget per Customer**: jatah tiap customer aktif (satu per tahun), Σ jatah ≤ total, tidak bisa diturunkan di bawah alokasi WID-nya. Sub Project wajib memilih Budget Customer (Budget Parent ikut otomatis), pindah jatah dicek sisa tujuan. **Alokasi WID dibatasi sisa jatah customer** (bukan lagi total Budget Parent); Sub Project lama tanpa customer tetap mengambil dari Budget Parent. Sisa Budget Parent = total − Σ jatah customer − WID Sub Project lama. Budget Parent yang masih punya jatah/Sub Project tidak bisa dihapus; customer yang punya jatah tidak bisa dihapus. Customer dan KAM tampil di daftar/detail Sub Project dan detail Annual Plan. |
 | 2026-12-06 | 1.17 | **Master Customer** per perusahaan (menu Finance → Customer): kode, nama, NPWP, alamat, kontak, KAM, status. Permission baru `customers.view/create/update/delete`: Finance mengelola (head finance juga boleh hapus), CEO lihat + menu, role project lihat tanpa menu (untuk memilih customer code project nanti); role lain bisa diberi lewat menu Roles (migrasi master `2026_12_06_000001`). Customer yang sudah dipakai hanya bisa dinonaktifkan. Langkah pertama skema budget Finance (Budget Parent tahunan → Customer → Sub Project → WID → jenis biaya). |
@@ -962,7 +964,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Rekap pohon sudah ada (§7.10). Belum: approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
 - Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
 - Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
-- Data transaksi di lokal dan server masih data testing dan akan dibersihkan (akun, karyawan dan role tetap).
+- Data transaksi di lokal dan server masih data testing; dibersihkan dengan `erp:reset-test-data` (§13.3) sebelum testing bersama.
 
 **Hak akses**
 - Masih ada halaman yang tidak mengecek permission di server: submit PO, halaman cetak PO/GR, dashboard, daftar WID per project.
