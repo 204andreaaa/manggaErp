@@ -67,6 +67,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         // Finance's budget tree: Budget Parent -> customer -> code project -> WID -> expense type
         Route::get('budget-recap', [\App\Http\Controllers\Erp\BudgetRecapController::class, 'index'])->name('budget-recap.index');
         // a customer's share of a Budget Parent (yearly budget)
+        Route::get('budget-customers', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'index'])->name('budget-customers.index');
+        Route::post('budget-customers', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'add'])->name('budget-customers.add');
         Route::post('budget-parents/{budgetParent}/customers', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'store'])->name('budget-customers.store');
         Route::put('budget-customers/{budgetCustomer}', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'update'])->name('budget-customers.update');
         Route::delete('budget-customers/{budgetCustomer}', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'destroy'])->name('budget-customers.destroy');

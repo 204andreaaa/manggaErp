@@ -114,7 +114,7 @@ if ($isGA || $isLogistik) {
             {{-- Admin Project --}}
             @if($isAdminProject)
             <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.work-items.*') || request()->routeIs('erp.sub-projects.*') || request()->routeIs('erp.budget-parents.*') || request()->routeIs('erp.annual-budget-plans.*') || request()->routeIs('erp.monthly-budget-plans.*') || request()->routeIs('erp.advance-requests.*') || request()->routeIs('erp.expense-declarations.*') ? 'active' : '' }}"
+                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.work-items.*') || request()->routeIs('erp.sub-projects.*') || request()->routeIs('erp.budget-parents.*') || request()->routeIs('erp.budget-customers.*') || request()->routeIs('erp.annual-budget-plans.*') || request()->routeIs('erp.monthly-budget-plans.*') || request()->routeIs('erp.advance-requests.*') || request()->routeIs('erp.expense-declarations.*') ? 'active' : '' }}"
                    href="javascript:void(0)" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
                     <i class="bx bx-briefcase me-1 text-warning"></i> Project
                 </a>
@@ -122,6 +122,11 @@ if ($isGA || $isLogistik) {
                     <li>
                         <a class="dropdown-item {{ request()->routeIs('erp.budget-parents.*') ? 'active' : '' }}" href="{{ $rl('erp.budget-parents.index') }}">
                             <i class="bx bx-wallet-alt me-2"></i> Budget Parents
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.budget-customers.*') ? 'active' : '' }}" href="{{ $rl('erp.budget-customers.index') }}">
+                            <i class="bx bx-buildings me-2"></i> Budget Customer
                         </a>
                     </li>
                     <li>

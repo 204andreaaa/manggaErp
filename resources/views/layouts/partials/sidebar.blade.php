@@ -94,6 +94,7 @@ $isBudgetRoute = request()->routeIs('erp.department-spending.*')
     || request()->routeIs('erp.annual-budget-plans.*')
     || request()->routeIs('erp.monthly-budget-plans.*');
 $isProjectOpen = request()->routeIs('erp.budget-parents.*')
+    || request()->routeIs('erp.budget-customers.*')
     || request()->routeIs('erp.sub-projects.*')
     || request()->routeIs('erp.work-items.*')
     || ($isBudgetRoute && !$budgetInFinance);
@@ -299,6 +300,14 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     <a href="{{ $rl('erp.budget-parents.index') }}" class="menu-link">
                         <i class="bx bx-wallet-alt me-2"></i>
                         <div class="text-truncate">Budget Parents</div>
+                    </a>
+                </li>
+                @endif
+                @if($isSuperAdmin || $u?->canSeeMenu('budget_parents'))
+                <li class="menu-item {{ request()->routeIs('erp.budget-customers.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.budget-customers.index') }}" class="menu-link">
+                        <i class="bx bx-buildings me-2"></i>
+                        <div class="text-truncate">Budget Customer</div>
                     </a>
                 </li>
                 @endif

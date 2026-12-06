@@ -136,4 +136,34 @@ class BudgetCustomerTest extends ErpTestCase
         $this->get(route('erp.sub-projects.show', $sub))->assertOk()->assertSee('PT IFT Indonesia')->assertSee('Kam Andi');
         $this->get(route('erp.annual-budget-plans.show', $annual))->assertOk()->assertSee('Kam Andi');
     }
+
+    public function test_the_budget_customer_page_lists_every_share_and_adds_one_by_picking_the_budget_parent(): void
+    {
+        $first = $this->createParent(1000000, ['name' => 'Mandau 2026']);
+        $second = $this->createParent(500000, ['name' => 'Mandau 2027']);
+        $this->createShare($first, 300000, $this->customer('IFT', ['name' => 'PT Infra Nusantara']));
+
+        $this->get(route('erp.budget-customers.index'))->assertOk()
+            ->assertSee('Tambah Jatah Customer')->assertSee('Mandau 2026')->assertSee('PT Infra Nusantara');
+
+        $ioh = $this->customer('IOH', ['name' => 'PT Indosat']);
+        $this->post(route('erp.budget-customers.add'), ['budget_parent_id' => $second->id, 'customer_id' => $ioh->id, 'allocated_budget' => 200000])
+            ->assertSessionHas('success');
+        $this->assertSame(300000.0, $this->remaining($second));
+
+        // same checks as from the Budget Parent page
+        $this->post(route('erp.budget-customers.add'), ['budget_parent_id' => $second->id, 'customer_id' => $this->customer('XL')->id, 'allocated_budget' => 300001])
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'sisa yang bisa dibagi Rp 300.000'));
+        $this->post(route('erp.budget-customers.add'), ['customer_id' => $ioh->id, 'allocated_budget' => 1])->assertSessionHasErrors('budget_parent_id');
+
+        // filter per Budget Parent
+        $this->get(route('erp.budget-customers.index', ['budget_parent_id' => $second->id]))->assertOk()
+            ->assertSee('Jatah Customer (1)')->assertSee('Mandau 2027');
+        $this->get(route('erp.budget-customers.index'))->assertSee('Jatah Customer (2)');
+
+        // view only: the list opens, nothing can be changed
+        $viewer = $this->makeUser('staff', ['budget_parents.view']);
+        $this->actingInProject($viewer)->get(route('erp.budget-customers.index'))->assertOk()->assertDontSee('Tambah Jatah Customer');
+        $this->post(route('erp.budget-customers.add'), ['budget_parent_id' => $second->id, 'customer_id' => $ioh->id, 'allocated_budget' => 1])->assertForbidden();
+    }
 }
