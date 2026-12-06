@@ -36,9 +36,23 @@
               <input type="text" name="invoice_number" class="form-control" maxlength="120" required
                      value="{{ old('invoice_number', $invoice->invoice_number) }}" placeholder="mis. MDU04871/IJE-MANDAU/XI/2026">
             </div>
-            <div class="col-md-6">
-              <label class="form-label">Customer</label>
-              <input type="text" name="customer_name" class="form-control" maxlength="150" value="{{ old('customer_name', $invoice->customer_name) }}" placeholder="mis. Indosat">
+            <div class="col-12">
+              <label class="form-label">Customer @if(!$invoice->exists || $invoice->customer_id)<span class="text-danger">*</span>@endif</label>
+              <div class="d-flex gap-2">
+                <select name="customer_id" id="invoiceCustomer" class="form-select" @if(!$invoice->exists || $invoice->customer_id) required @endif>
+                  <option value="">-- Pilih customer --</option>
+                  @foreach($customers as $c)
+                    <option value="{{ $c->id }}" data-npwp="{{ $c->npwp }}" data-address="{{ $c->address }}" @selected((string) old('customer_id', $invoice->customer_id) === (string) $c->id)>{{ $c->customer_code }} - {{ $c->name }}{{ $c->status !== 'active' ? ' (nonaktif)' : '' }}</option>
+                  @endforeach
+                </select>
+                @if($canAddCustomer)
+                  <button type="button" class="btn btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#modalQuickCustomer"><i class="bx bx-plus me-1"></i>Customer Baru</button>
+                @endif
+              </div>
+              <div class="form-text" id="invoiceCustomerInfo"></div>
+              @if($invoice->exists && !$invoice->customer_id && $invoice->customer_name)
+                <div class="form-text text-warning">Invoice lama: customer tertulis "{{ $invoice->customer_name }}". Pilih dari daftar untuk menyambungkannya ke master Customer, atau biarkan kosong.</div>
+              @endif
             </div>
             <div class="col-12">
               <label class="form-label">TOP</label>
@@ -103,4 +117,100 @@
     </div>
   </form>
 </div>
+
+@if($canAddCustomer)
+<div class="modal fade" id="modalQuickCustomer" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" id="formQuickCustomer">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Customer Baru</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="alert alert-danger d-none col-12 mb-0" id="quickCustomerError"></div>
+        <div class="col-md-4">
+          <label class="form-label">Kode <span class="text-danger">*</span></label>
+          <input type="text" name="customer_code" class="form-control text-uppercase" maxlength="30" required placeholder="mis. IFT">
+        </div>
+        <div class="col-md-8">
+          <label class="form-label">Nama <span class="text-danger">*</span></label>
+          <input type="text" name="name" class="form-control" maxlength="150" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label">NPWP</label>
+          <input type="text" name="npwp" class="form-control" maxlength="30">
+        </div>
+        <div class="col-12">
+          <label class="form-label">Alamat</label>
+          <textarea name="address" class="form-control" rows="2" maxlength="1000"></textarea>
+        </div>
+        <div class="col-12 form-text">Kontak dan KAM bisa dilengkapi nanti di menu Finance → Customer.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary" id="quickCustomerSave"><i class="bx bx-save me-1"></i>Simpan & Pilih</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+  const select = document.getElementById('invoiceCustomer');
+  const info = document.getElementById('invoiceCustomerInfo');
+  function showInfo() {
+    const opt = select.options[select.selectedIndex];
+    const parts = [];
+    if (opt && opt.value) {
+      if (opt.dataset.npwp) parts.push('NPWP ' + opt.dataset.npwp);
+      if (opt.dataset.address) parts.push(opt.dataset.address);
+    }
+    info.textContent = parts.join(' · ');
+  }
+  select.addEventListener('change', showInfo);
+  showInfo();
+
+  const form = document.getElementById('formQuickCustomer');
+  if (!form) return;
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const err = document.getElementById('quickCustomerError');
+    const btn = document.getElementById('quickCustomerSave');
+    err.classList.add('d-none');
+    btn.disabled = true;
+    const body = Object.fromEntries(new FormData(form).entries());
+    body.status = 'active';
+    try {
+      const res = await fetch(@json(route('erp.customers.store')), {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token())},
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        err.textContent = json.errors ? Object.values(json.errors).flat().join(' ') : (json.message || 'Gagal menyimpan customer.');
+        err.classList.remove('d-none');
+        return;
+      }
+      const c = json.customer;
+      const opt = new Option(c.customer_code + ' - ' + c.name, c.id, true, true);
+      opt.dataset.npwp = c.npwp || '';
+      opt.dataset.address = c.address || '';
+      select.add(opt);
+      select.value = String(c.id);
+      showInfo();
+      form.reset();
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQuickCustomer')).hide();
+    } catch (x) {
+      err.textContent = 'Gagal menyimpan customer.';
+      err.classList.remove('d-none');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+@endpush

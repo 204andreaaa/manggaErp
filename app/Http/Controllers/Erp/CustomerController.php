@@ -54,6 +54,11 @@ class CustomerController extends Controller
 
         $customer = ErpCustomer::create($this->validated($request));
 
+        // the quick add on the invoice form picks the new customer at once
+        if ($request->wantsJson()) {
+            return response()->json(['customer' => $customer->only(['id', 'customer_code', 'name', 'npwp', 'address'])], 201);
+        }
+
         return back()->with('success', "Customer {$customer->name} ditambahkan.");
     }
 

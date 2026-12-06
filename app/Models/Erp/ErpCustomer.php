@@ -19,12 +19,10 @@ class ErpCustomer extends Model
 
     public const STATUSES = ['active', 'inactive'];
 
-    /**
-     * Tenant tables that point at a customer through `customer_id`: table => label.
-     * Invoices join this list when they start using customers.
-     */
+    /** Tenant tables that point at a customer through `customer_id` (deleted rows included): table => label. */
     public const USED_IN = [
         'erp_budget_customers' => 'Budget Customer',
+        'erp_invoices' => 'Invoice',
     ];
 
     public function budgets()

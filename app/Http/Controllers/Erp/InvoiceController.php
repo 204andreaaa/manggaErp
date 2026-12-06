@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Erp;
 use App\Helpers\NotificationHelper;
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\Erp\ErpCustomer;
 use App\Models\Erp\ErpWorkItem;
 use App\Models\Erp\Invoice;
 use App\Models\Erp\InvoiceDetail;
@@ -51,7 +52,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeTo('create');
 
-        return view('erp.invoices.form', [
+        return view('erp.invoices.form', $this->formData() + [
             'invoice' => new Invoice([
                 'invoice_date' => now(),
                 // starts from the default rates the admin set; Finance may change them per invoice
@@ -83,7 +84,7 @@ class InvoiceController extends Controller
     public function show(Invoice $invoice)
     {
         $this->authorizeTo('view');
-        $invoice->load(['details.workItem', 'details.subProject', 'details.budgetParent', 'details.createdBy', 'payments.createdBy', 'createdBy']);
+        $invoice->load(['customer', 'details.workItem', 'details.subProject', 'details.budgetParent', 'details.createdBy', 'payments.createdBy', 'createdBy']);
 
         return view('erp.invoices.show', [
             'invoice' => $invoice,
@@ -98,7 +99,7 @@ class InvoiceController extends Controller
     {
         $this->authorizeTo('update');
 
-        return view('erp.invoices.form', ['invoice' => $invoice]);
+        return view('erp.invoices.form', $this->formData($invoice) + ['invoice' => $invoice]);
     }
 
     public function update(Request $request, Invoice $invoice)
@@ -254,16 +255,40 @@ class InvoiceController extends Controller
             'invoice_number' => ['required', 'string', 'max:120',
                 Rule::unique('erp_invoices', 'invoice_number')->whereNull('deleted_at')->ignore($invoice?->id)],
             'invoice_date' => ['required', 'date'],
-            'customer_name' => ['nullable', 'string', 'max:150'],
+            // new invoices pick a customer from the master; an older one without customer may keep its typed name
+            'customer_id' => [$invoice && !$invoice->customer_id ? 'nullable' : 'required', 'integer',
+                Rule::exists('tenant.erp_customers', 'id')->where(fn ($q) => $q->where('status', 'active')
+                    ->when($invoice?->customer_id, fn ($w) => $w->orWhere('id', $invoice->customer_id)))],
             'top' => ['nullable', 'string', 'max:100'],
             'remarks' => ['nullable', 'string', 'max:2000'],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
             'ppn_rate' => ['required', 'numeric', 'min:0', 'max:100'],
             'pph_rate' => ['required', 'numeric', 'min:0', 'max:100'],
-        ], [], ['ppn_rate' => 'PPN', 'pph_rate' => 'PPh']);
+        ], [
+            'customer_id.required' => 'Pilih customer (atau tambah customer baru).',
+            'customer_id.exists' => 'Pilih customer yang aktif.',
+        ], ['ppn_rate' => 'PPN', 'pph_rate' => 'PPh']);
+
+        // the customer's name at the time is kept with the invoice (search, older invoices)
+        if (!empty($data['customer_id'])) {
+            $data['customer_name'] = ErpCustomer::find($data['customer_id'])?->name;
+        } else {
+            unset($data['customer_id']);
+        }
 
         // The issuing PT is the project (tenant) itself; company_id / company_name of old invoices are left as they were.
         return $data;
+    }
+
+    /** Customer choices: active ones, plus the invoice's own customer if it was deactivated since. */
+    private function formData(?Invoice $invoice = null): array
+    {
+        return [
+            'customers' => ErpCustomer::where(fn ($q) => $q->where('status', 'active')
+                ->when($invoice?->customer_id, fn ($w) => $w->orWhere('id', $invoice->customer_id)))
+                ->orderBy('name')->get(['id', 'customer_code', 'name', 'npwp', 'address', 'status']),
+            'canAddCustomer' => auth()->user()->hasPermission('customers.create'),
+        ];
     }
 
     /** Default PPN / PPh rates new invoices start with (admin only). */

@@ -69,7 +69,12 @@
           </div>
           <div class="hr-meta mt-1">
             <span><i class="bx bx-hash"></i>{{ $inv->invoice_number }}</span>
-            @if($inv->customer_name)<span><i class="bx bx-user-circle"></i>{{ $inv->customer_name }}</span>@endif
+            @if($inv->customer)
+              <span><i class="bx bx-user-circle"></i>{{ $inv->customer->customer_code }} - {{ $inv->customer->name }}</span>
+              @if($inv->customer->npwp)<span><i class="bx bx-id-card"></i>NPWP {{ $inv->customer->npwp }}</span>@endif
+            @elseif($inv->customer_name)
+              <span><i class="bx bx-user-circle"></i>{{ $inv->customer_name }}</span>
+            @endif
             @if($inv->top)<span><i class="bx bx-calendar-event"></i>{{ $inv->top }}</span>@endif
           </div>
         </div>

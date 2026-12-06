@@ -90,6 +90,7 @@ $hasAnyDepartment = $isAdminProject || $isGA || $isProcurement || $isFinance || 
 // Route Active States
 $isHrOpen = request()->routeIs('erp.hr.*') || request()->routeIs('erp.departments.*');
 $isBudgetRoute = request()->routeIs('erp.department-spending.*')
+    || request()->routeIs('erp.budget-recap.*')
     || request()->routeIs('erp.annual-budget-plans.*')
     || request()->routeIs('erp.monthly-budget-plans.*');
 $isProjectOpen = request()->routeIs('erp.budget-parents.*')

@@ -21,7 +21,7 @@ class Invoice extends Model
     public const PAYMENT_METHODS = ['Bank Transfer', 'Cash', 'Giro / Cek', 'Lainnya'];
 
     protected $fillable = [
-        'code', 'invoice_number', 'invoice_date', 'company_id', 'company_name', 'customer_name',
+        'code', 'invoice_number', 'invoice_date', 'company_id', 'company_name', 'customer_id', 'customer_name',
         'top', 'remarks', 'due_date', 'status', 'invoice_amount', 'invoice_amount_usd', 'amount_paid', 'outstanding',
         'ppn_rate', 'ppn_amount', 'total_amount', 'pph_rate', 'pph_amount', 'amount_due',
         'partial_payment_date', 'final_payment_date', 'created_by_id', 'updated_by_id',
@@ -109,5 +109,10 @@ class Invoice extends Model
             'Partial Paid' => 'warning',
             default => 'info',
         };
+    }
+
+    public function customer()
+    {
+        return $this->belongsTo(ErpCustomer::class, 'customer_id');
     }
 }

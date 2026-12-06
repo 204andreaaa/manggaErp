@@ -3,6 +3,7 @@
 namespace Tests\Feature\Erp;
 
 use App\Models\Erp\ErpBudgetParent;
+use App\Models\Erp\ErpCustomer;
 use App\Models\Erp\ErpSubProject;
 use App\Models\Erp\ErpWorkItem;
 use App\Models\Erp\Invoice;
@@ -17,6 +18,7 @@ class InvoiceTest extends ErpTestCase
 {
     private User $finance;
     private ErpWorkItem $wid;
+    private ErpCustomer $customer;
 
     protected function setUp(): void
     {
@@ -25,6 +27,7 @@ class InvoiceTest extends ErpTestCase
         $parent = ErpBudgetParent::create(['budget_code' => 'BP-INV', 'name' => 'Account', 'total_budget' => 1_000_000, 'remaining_budget' => 0, 'status' => 'Active']);
         $sub = ErpSubProject::create(['budget_parent_id' => $parent->id, 'sub_project_code' => 'SP-INV', 'name' => 'Sub']);
         $this->wid = ErpWorkItem::create(['sub_project_id' => $sub->id, 'wid_code' => 'WID-INV-001', 'name' => 'Tower A', 'allocated_budget' => 1_000_000, 'remaining_budget' => 1_000_000]);
+        $this->customer = ErpCustomer::create(['customer_code' => 'IOH', 'name' => 'Indosat', 'npwp' => '01.111.222.3-444.000', 'status' => 'active']);
     }
 
     private function createInvoice(array $overrides = []): Invoice
@@ -32,7 +35,7 @@ class InvoiceTest extends ErpTestCase
         $this->actingInProject($this->finance)
             ->post(route('erp.invoices.store'), array_merge([
                 'invoice_number' => 'MDU04871/IJE-MANDAU/XI/2026', 'invoice_date' => '2026-11-10', 'due_date' => '2026-12-11',
-                'customer_name' => 'Indosat', 'top' => 'FP 100%',
+                'customer_id' => $this->customer->id, 'top' => 'FP 100%',
                 'ppn_rate' => 0, 'pph_rate' => 0,
             ], $overrides))->assertSessionHasNoErrors();
 
@@ -164,7 +167,7 @@ class InvoiceTest extends ErpTestCase
         $this->get(route('erp.invoices.edit', $paid))->assertOk();
 
         $this->put(route('erp.invoices.update', $paid), [
-            'invoice_number' => 'INV-PAID', 'invoice_date' => '2026-11-10', 'remarks' => 'diubah', 'ppn_rate' => 0, 'pph_rate' => 0,
+            'invoice_number' => 'INV-PAID', 'invoice_date' => '2026-11-10', 'remarks' => 'diubah', 'ppn_rate' => 0, 'pph_rate' => 0, 'customer_id' => $this->customer->id,
         ])->assertRedirect(route('erp.invoices.show', $paid));
         $this->assertSame('diubah', $paid->fresh()->remarks);
     }
@@ -191,6 +194,7 @@ class InvoiceTest extends ErpTestCase
         // a rate change that would leave the customer owing less than paid is refused
         $this->put(route('erp.invoices.update', $invoice), [
             'invoice_number' => $invoice->invoice_number, 'invoice_date' => '2026-11-10', 'ppn_rate' => 0, 'pph_rate' => 2,
+            'customer_id' => $this->customer->id,
         ])->assertSessionHasErrors('ppn_rate');
         $this->assertEquals(11, (float) $invoice->fresh()->ppn_rate);
     }
@@ -224,5 +228,52 @@ class InvoiceTest extends ErpTestCase
         $this->get(route('erp.invoices.show', $invoice))->assertOk()->assertDontSee('Catat Pembayaran')->assertDontSee('Tambah Rincian');
         $this->post(route('erp.invoices.details.store', $invoice), ['amount' => 100])->assertForbidden();
         $this->post(route('erp.invoices.store'), ['invoice_number' => 'X', 'invoice_date' => '2026-11-10'])->assertForbidden();
+    }
+    public function test_a_new_invoice_picks_its_customer_from_the_master_and_keeps_its_name(): void
+    {
+        $invoice = $this->createInvoice();
+        $this->assertSame($this->customer->id, (int) $invoice->customer_id);
+        $this->assertSame('Indosat', $invoice->customer_name);
+        $this->get(route('erp.invoices.show', $invoice))->assertOk()->assertSee('IOH - Indosat')->assertSee('01.111.222.3-444.000');
+
+        // no customer, a typed name only, or an inactive customer: refused
+        $base = ['invoice_number' => 'INV-X', 'invoice_date' => '2026-11-10', 'ppn_rate' => 0, 'pph_rate' => 0];
+        $this->post(route('erp.invoices.store'), $base + ['customer_name' => 'Ketik Bebas'])->assertSessionHasErrors('customer_id');
+        $old = ErpCustomer::create(['customer_code' => 'OLD', 'name' => 'Lama', 'status' => 'inactive']);
+        $this->post(route('erp.invoices.store'), $base + ['customer_id' => $old->id])->assertSessionHasErrors('customer_id');
+
+        // the customer is now in use, so it can only be deactivated
+        $this->actingInProject($this->makeUser('head_finance'))
+            ->delete(route('erp.customers.destroy', $this->customer))->assertSessionHas('error', fn ($m) => str_contains($m, 'Invoice: 1'));
+    }
+
+    public function test_an_older_invoice_without_customer_keeps_its_typed_name_until_one_is_picked(): void
+    {
+        $old = Invoice::create(['code' => 'INV-OLD', 'invoice_number' => 'OLD-1', 'invoice_date' => '2026-10-01', 'customer_name' => 'Telkom Lama', 'status' => 'New', 'ppn_rate' => 0, 'pph_rate' => 0]);
+        $payload = ['invoice_number' => 'OLD-1', 'invoice_date' => '2026-10-01', 'ppn_rate' => 0, 'pph_rate' => 0, 'remarks' => 'cek'];
+
+        $this->actingInProject($this->finance)->get(route('erp.invoices.edit', $old))->assertOk()->assertSee('Telkom Lama');
+        $this->put(route('erp.invoices.update', $old), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('Telkom Lama', $old->fresh()->customer_name);
+        $this->assertNull($old->fresh()->customer_id);
+
+        $this->put(route('erp.invoices.update', $old), $payload + ['customer_id' => $this->customer->id])->assertSessionHasNoErrors();
+        $this->assertSame('Indosat', $old->fresh()->customer_name);
+    }
+
+    public function test_finance_adds_a_customer_from_the_invoice_form(): void
+    {
+        $this->actingInProject($this->makeUser('finance'));
+        $this->get(route('erp.invoices.create'))->assertOk()->assertSee('Customer Baru');
+
+        $this->postJson(route('erp.customers.store'), ['customer_code' => 'surge', 'name' => 'PT Surge', 'status' => 'active'])
+            ->assertCreated()->assertJsonPath('customer.customer_code', 'SURGE');
+        $this->postJson(route('erp.customers.store'), ['customer_code' => 'SURGE', 'name' => 'Lagi', 'status' => 'active'])
+            ->assertStatus(422)->assertJsonValidationErrors('customer_code');
+
+        // someone without customers.create does not get the button
+        $this->actingInProject($this->finance->fresh());
+        $viewer = $this->makeUser('invoice_clerk', ['invoices.view', 'invoices.create']);
+        $this->actingInProject($viewer)->get(route('erp.invoices.create'))->assertOk()->assertDontSee('Customer Baru');
     }
 }

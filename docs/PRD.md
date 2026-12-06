@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.18 |
+| **Versi PRD** | 1.19 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -385,7 +385,7 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 ### 6.3 Invoice (tagihan ke customer)
 **Tujuan:** mencatat tagihan perusahaan (PT tenant yang sedang dibuka — tidak dipilih per invoice) ke customer (piutang, uang masuk) beserta pembayarannya, dengan rincian per WID. Meniru objek "Invoice" di Salesforce. Tanpa approval.
 
-> **Asumsi tahap 1 (dibuat tanpa konfirmasi tim Finance, 2026-11-16).** Form rincian sudah disamakan dengan form "New Invoice Detail" Salesforce. Pajak (PPN/PPh) ditambahkan di versi 1.7 sesuai keputusan user. Belum dibuat: master Customer (customer masih teks bebas), upload bukti bayar, pelunasan invoice USD, tautan ke Revenue Plan WID. Lihat [Lampiran](#15-lampiran-celah-dan-pekerjaan-terbuka).
+> **Asumsi tahap 1 (dibuat tanpa konfirmasi tim Finance, 2026-11-16).** Form rincian sudah disamakan dengan form "New Invoice Detail" Salesforce. Pajak (PPN/PPh) ditambahkan di versi 1.7 sesuai keputusan user. Customer dipilih dari master Customer sejak v1.19. Belum dibuat: upload bukti bayar, pelunasan invoice USD, tautan ke Revenue Plan WID. Lihat [Lampiran](#15-lampiran-celah-dan-pekerjaan-terbuka).
 
 **Invoice**
 | Field | Aturan |
@@ -394,7 +394,7 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 | Invoice Number | Wajib, maks 120, unik (mis. `MDU04871/IJE-MANDAU/XI/2026`) |
 | Invoice Date | Wajib |
 | Invoice Due Date | Opsional, tidak boleh sebelum Invoice Date. Lewat jatuh tempo dan belum lunas ditandai merah |
-| Customer | Teks bebas (opsional) |
+| Customer | **Wajib** untuk invoice baru: pilih customer aktif dari master Customer ([§10.2](#102-customer)); NPWP dan alamatnya tampil di bawah pilihan dan di halaman invoice. Tombol **+ Customer Baru** (bagi pemegang `customers.create`) membuka form singkat (kode, nama, NPWP, alamat) yang langsung menyimpan dan memilih customer itu. Nama customer saat itu ikut disimpan di invoice (dipakai pencarian). Invoice lama tanpa customer tetap menampilkan nama yang dulu diketik dan boleh disimpan tanpa customer sampai dipilihkan |
 | TOP | Teks bebas (mis. "DP 30%", "TERMIN 1 - 95%", "FP 100%") |
 | Remarks | Opsional |
 | Invoice Amount (Nilai Invoice) | **Otomatis** = Σ rincian bermata uang IDR; nilai **sebelum pajak** (DPP) |
@@ -529,6 +529,12 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Field: tanggal, pemohon, info kendaraan, nama site, no PO (tanpa kasbon), baris per jenis biaya.
 - Kode: `EXP{yymm}-{NNNNNNN}`.
 - Approve/reject dan melihat detail mengikuti aturan kasbon (§7.8): orang yang ditunjuk di approval, pemohon, atau pemegang `expense_declarations.view`.
+
+### 7.10 Rekap Budget
+- Menu **Rekap Budget** (di grup budget Admin Project, atau Finance bagi orang Finance), untuk pemegang `budget_parents.view`. Hanya tampilan.
+- Pohon sesuai skema Finance: **Budget Parent → Customer → Code project (Sub Project) → WID → Jenis Biaya**, bisa dibuka/ditutup per baris (awal: jenis biaya tertutup), tombol Buka / Tutup semua.
+- Kolom: **Budget** (total / jatah customer / alokasi WID), **Dibagi** (yang sudah turun ke level bawah), **Belum dibagi** (sisa Budget Parent / jatah / WID), **Plan** (Σ Budget Plan Detail), **Terpakai** (plan − sisa: kasbon, deklarasi dan PO, termasuk yang sedang diajukan), **Sisa Plan**. Kolom KAM di baris customer.
+- Filter **Tahun** (default tahun Budget Parent terbaru; "Semua") dan Budget Parent. Jatah customer tanpa code project dan Sub Project lama tanpa customer ("Tanpa customer") tetap tampil.
 
 ---
 
@@ -705,7 +711,7 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - **Per perusahaan** (tabel tenant `erp_customers`). Menu Finance → **Customer**.
 - **Field:** kode (wajib, unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (wajib), NPWP, alamat, nama / telepon / email kontak (email harus valid), **KAM** (Key Account Manager, pilih user aktif; KAM yang sudah terpasang tetap tampil walau usernya nonaktif), status Aktif / Nonaktif.
 - Daftar default menampilkan customer **Aktif**; filter status (Aktif / Nonaktif / Semua) dan pencarian kode, nama, NPWP, nama kontak.
-- **Hapus hanya bila belum dipakai** (punya jatah di Budget Parent mana pun). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap.
+- **Hapus hanya bila belum dipakai** (punya jatah di Budget Parent mana pun, atau dipakai Invoice, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap.
 - KAM hanya ada di Customer (kolom KAM Budget Parent dihapus).
 
 ---
@@ -867,7 +873,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-06: **468 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-06: **473 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -888,6 +894,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-06 | 1.19 | **Invoice memilih Customer dari master** (wajib untuk invoice baru, customer aktif; NPWP dan alamat tampil), dengan tombol **+ Customer Baru** di form invoice yang langsung menyimpan dan memilih customer. Nama customer saat itu tetap disimpan; invoice lama tanpa customer tetap jalan. Customer yang dipakai invoice tidak bisa dihapus. **Halaman Rekap Budget** (pemegang `budget_parents.view`): pohon Budget Parent → Customer → Code project → WID → Jenis Biaya dengan budget, dibagi, belum dibagi, plan, terpakai dan sisa, filter tahun dan Budget Parent. |
 | 2026-12-06 | 1.18 | **Budget per Customer** (skema Finance): Budget Parent = budget tahunan (kolom Tahun wajib; kolom KAM dihapus, KAM di Customer). Di halaman Budget Parent ada **Budget per Customer**: jatah tiap customer aktif (satu per tahun), Σ jatah ≤ total, tidak bisa diturunkan di bawah alokasi WID-nya. Sub Project wajib memilih Budget Customer (Budget Parent ikut otomatis), pindah jatah dicek sisa tujuan. **Alokasi WID dibatasi sisa jatah customer** (bukan lagi total Budget Parent); Sub Project lama tanpa customer tetap mengambil dari Budget Parent. Sisa Budget Parent = total − Σ jatah customer − WID Sub Project lama. Budget Parent yang masih punya jatah/Sub Project tidak bisa dihapus; customer yang punya jatah tidak bisa dihapus. Customer dan KAM tampil di daftar/detail Sub Project dan detail Annual Plan. |
 | 2026-12-06 | 1.17 | **Master Customer** per perusahaan (menu Finance → Customer): kode, nama, NPWP, alamat, kontak, KAM, status. Permission baru `customers.view/create/update/delete`: Finance mengelola (head finance juga boleh hapus), CEO lihat + menu, role project lihat tanpa menu (untuk memilih customer code project nanti); role lain bisa diberi lewat menu Roles (migrasi master `2026_12_06_000001`). Customer yang sudah dipakai hanya bisa dinonaktifkan. Langkah pertama skema budget Finance (Budget Parent tahunan → Customer → Sub Project → WID → jenis biaya). |
 | 2026-12-03 | 1.16 | **RF wajib satu Jenis Biaya dan PO Project memotong Budget Plan Detail.** RF/PR/PO memakai satu jenis dari master Jenis Biaya (menggantikan 7 centang Expense Categories; data lama → jenis centang pertama, Material-Equipment = Materials); PR dan PO mengikuti RF. Item RF Project menyimpan Area / Jenis Pekerjaan / Sub Jenis (hanya Annual Plan WID itu di tahun RF). PO Project memesan Budget Plan Detail (WID + area item, bulan tanggal PO, jenis RF) saat **submit** dan ditolak bila tidak cukup; dicek ulang di approve terakhir; Approved = realisasi (kolom Actual PO di Monthly Plan, ikut total aktual); Rejected/Cancelled/Unlock otomatis mengembalikan. Halaman PO menampilkan kotak Budget (sisa, PO ini, sisa setelah PO). Form RF: Jenis Biaya berupa radio button; dropdown Status untuk superadmin (yang tidak pernah disimpan) dihapus, status hanya tampil. PO tidak lagi memotong sisa WID (dulu terhitung dua kali dengan Annual Plan dan tak pernah ditolak). Jenis biaya yang dipakai RF/PR/PO juga tidak bisa dihapus. |
@@ -935,7 +942,6 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Tabel master `companies` dan export lama yang memakainya (tidak dipanggil dari mana pun) belum dihapus.
 
 **Invoice customer — perlu dikonfirmasi ke Finance**
-- Master Customer sudah ada (§10.2), tapi Invoice masih mengetik nama customer. Disepakati: invoice baru wajib memilih customer dari master, dengan tombol tambah customer cepat di form invoice (belum dibuat).
 - Daftar pilihan Terms yang sebenarnya (baru diketahui "Final Payment" dan "DP I").
 - Rincian USD: dibayar dalam USD atau dikonversi ke IDR? Saat ini total USD hanya ditampilkan, tidak ikut status pembayaran.
 - Isi Payment Detail yang sebenarnya (bukti transfer, rekening penerima, potongan).
@@ -953,7 +959,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Pengingat STNK/pajak/sewa baru berupa tanda di halaman, belum notifikasi.
 
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
-- Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Belum: halaman rekap pohon Tahun → Customer → Code project → WID → jenis biaya; approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
+- Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Rekap pohon sudah ada (§7.10). Belum: approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
 - Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
 - Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
 - Data transaksi di lokal dan server masih data testing dan akan dibersihkan (akun, karyawan dan role tetap).
