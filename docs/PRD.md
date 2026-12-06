@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.20 |
+| **Versi PRD** | 1.21 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -318,6 +318,16 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Ringkasan per departemen:** jumlah dan nilai RF Approved, jumlah PO dan nilai terpakai (PO Approved/Completed, total + pajak), baris total.
 - **Peringatan:** jumlah RF Non Project tanpa departemen (tidak ikut dihitung).
 - **Detail departemen:** semua RF Non Project departemen itu (semua status) dan PO-nya.
+- Bila tahun dipilih (bukan "semua"), tabel ringkasan juga menampilkan **Anggaran** (Anggaran Departemen tahun itu, semua jenis biaya) dan **Sisa** (anggaran − terpakai PO).
+
+### 5.6.1 Anggaran Departemen
+**Tujuan:** batas belanja RF Non Project per departemen, per tahun, per jenis biaya, diisi head divisi masing-masing. Lewat anggaran hanya **peringatan**, tidak pernah memblokir.
+- Menu **Anggaran Departemen** di bagian Pengajuan Umum (di bawah Request Form).
+- **Mengisi:** pemegang permission `department_budgets.manage` (default role head_project, head_procurement, head_logistic, head_finance, head_hr; migrasi master `2026_12_06_000002`), **hanya untuk departemennya sendiri** (departemen dari data karyawannya). Superadmin dan admin mengisi semua departemen. Role lain bisa diberi lewat menu Roles.
+- **Melihat semua departemen (tanpa mengubah):** pemegang `department_spending.view` (Finance, CEO).
+- Isian per jenis biaya aktif (jenis nonaktif tetap tampil bila sudah punya anggaran/belanja). Kosongkan untuk menghapus anggaran jenis itu. Disimpan per perusahaan (tabel tenant `erp_department_budgets`).
+- **Terpakai** = PO Non Project berstatus Approved / Completed dari RF departemen itu, menurut tahun **tanggal PO** dan **jenis biaya RF**. Sisa = anggaran − terpakai.
+- **Peringatan di RF Non Project** (halaman RF dan pesan saat submit), bila anggaran jenis biaya RF di tahun tanggal RF tidak cukup untuk nilai RF ("… sisa Rp X; RF ini Rp Y sehingga melebihi anggaran") atau **belum ada anggaran** untuk jenis itu. RF tetap bisa disimpan, diajukan dan disetujui. Tidak muncul untuk RF Project, RF tanpa departemen/jenis biaya, atau RF Cancelled/Completed.
 
 ### 5.7 Kendaraan (GA)
 **Tujuan:** buku induk mobil/motor kantor, milik sendiri (**Own**) atau sewa (**Rent**), beserta biayanya. Mengikuti objek "Vehicle" di Salesforce.
@@ -394,7 +404,7 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 | Invoice Number | Wajib, maks 120, unik (mis. `MDU04871/IJE-MANDAU/XI/2026`) |
 | Invoice Date | Wajib |
 | Invoice Due Date | Opsional, tidak boleh sebelum Invoice Date. Lewat jatuh tempo dan belum lunas ditandai merah |
-| Customer | **Wajib** untuk invoice baru: pilih customer aktif dari master Customer ([§10.2](#102-customer)); NPWP dan alamatnya tampil di bawah pilihan dan di halaman invoice. Tombol **+ Customer Baru** (bagi pemegang `customers.create`) membuka form singkat (kode, nama, NPWP, alamat) yang langsung menyimpan dan memilih customer itu. Nama customer saat itu ikut disimpan di invoice (dipakai pencarian). Invoice lama tanpa customer tetap menampilkan nama yang dulu diketik dan boleh disimpan tanpa customer sampai dipilihkan |
+| Customer | **Wajib** untuk invoice baru: pilih customer aktif dari master Customer ([§10.2](#102-customer)); NPWP dan alamatnya tampil di bawah pilihan dan di halaman invoice. Tombol **+ Customer Baru** (bagi pemegang `customers.create`) membuka form singkat (kode, nama, NPWP, KAM, alamat) yang langsung menyimpan dan memilih customer itu. Nama customer saat itu ikut disimpan di invoice (dipakai pencarian). Invoice lama tanpa customer tetap menampilkan nama yang dulu diketik dan boleh disimpan tanpa customer sampai dipilihkan |
 | TOP | Teks bebas (mis. "DP 30%", "TERMIN 1 - 95%", "FP 100%") |
 | Remarks | Opsional |
 | Invoice Amount (Nilai Invoice) | **Otomatis** = Σ rincian bermata uang IDR; nilai **sebelum pajak** (DPP) |
@@ -546,7 +556,9 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 | `request_form`, `purchase_order`, `payment_advice`, `advance_request`, `expense_declaration` | Bertingkat (level 1, 2, 3…) |
 | `po_verification`, `gr_verification` | Satu langkah, satu konfigurasi per jenis |
 
-- Field: jenis, level, nama langkah, **user approver (wajib, satu orang)**, nominal min/maks (opsional), project/non-project/semua.
+- Field: jenis, level, nama langkah, **approver**: user tertentu (wajib, satu orang) **atau "KAM Customer"**, nominal min/maks (opsional), project/non-project/semua.
+- **KAM Customer** (hanya RF, PO, Kasbon, Expense Declaration): langkah itu otomatis ditujukan ke **KAM customer** dokumennya — RF lewat Sub Project di header (RF lama: WID baris), PO lewat RF-nya, kasbon/deklarasi lewat WID → Sub Project → Customer. Customer belum punya KAM (atau code project belum punya customer) → langkah ditujukan ke **role admin** (superadmin tetap bisa override). Dokumen **Non Project** melewati langkah KAM. Notifikasi dikirim ke KAM-nya.
+- Perintah `php artisan erp:approval-kam-defaults` memasang langkah KAM Customer di **level 1** RF, PO (Project only), Kasbon dan Expense Declaration semua perusahaan: level 1 bernama "KAM…" diubah jadi KAM Customer, selain itu langkah lama turun satu level. Alur yang sudah punya langkah KAM atau belum punya langkah sama sekali dilewati. Tanpa `--execute` hanya pratinjau.
 - Penugasan ke role sudah tidak bisa dipilih. Konfigurasi lama yang masih ke role ditandai merah "Ganti ke user"; begitu disimpan ulang dengan user, role-nya dihapus.
 - Konfigurasi di level yang sama tidak boleh tumpang tindih (rentang nominal dan jenis project).
 - Halaman konfigurasi menampilkan rentang nominal yang belum tertutup level 1.
@@ -709,7 +721,7 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 ### 10.2 Customer
 **Tujuan:** daftar customer yang membayar perusahaan (mis. IFT, Surge, Aria, IOH) beserta KAM-nya. Customer mendapat jatah budget per tahun di Budget Parent ([§7.2](#72-budget-parent)); pilihan customer di Invoice menyusul (lihat Lampiran).
 - **Per perusahaan** (tabel tenant `erp_customers`). Menu Finance → **Customer**.
-- **Field:** kode (wajib, unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (wajib), NPWP, alamat, nama / telepon / email kontak (email harus valid), **KAM** (Key Account Manager, pilih user aktif; KAM yang sudah terpasang tetap tampil walau usernya nonaktif), status Aktif / Nonaktif.
+- **Field:** kode (wajib, unik, huruf besar otomatis; huruf, angka, `_`, `-`), nama (wajib), NPWP, alamat, nama / telepon / email kontak (email harus valid), **KAM** (Key Account Manager, **wajib**, pilih user aktif; KAM yang sudah terpasang tetap tampil walau usernya nonaktif; tujuan langkah approval KAM Customer), status Aktif / Nonaktif.
 - Daftar default menampilkan customer **Aktif**; filter status (Aktif / Nonaktif / Semua) dan pencarian kode, nama, NPWP, nama kontak.
 - **Hapus hanya bila belum dipakai** (punya jatah di Budget Parent mana pun, atau dipakai Invoice, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap.
 - KAM hanya ada di Customer (kolom KAM Budget Parent dihapus).
@@ -781,6 +793,7 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Gudang | `stocks.view/adjust`; `warehouses.*` |
 | Kendaraan | `vehicles.view/create/update/delete` |
 | Customer | `customers.view/create/update/delete` |
+| Anggaran Departemen | `department_budgets.manage` (isi anggaran departemen sendiri) |
 | Master | `products.view/create/update/delete/export` (juga berlaku untuk Family, Type, Brand, Model, UOM, Currency); `suppliers.*` |
 | HR | `departments.*`, `employees.*`, `hr_attendances.view/manage`, `hr_payroll.view/manage` |
 | Sistem | `users.view/create/update/delete/bulk_delete/export/export_seeder`, `roles.*`, `projects.*`, `approval_configs.view/create/delete`, `custom_reports.view/create/export/delete` |
@@ -852,7 +865,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
 ### 13.2 Tabel utama
 - **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types.
-- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_budget_customers, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
+- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_budget_customers, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_department_budgets, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
 
 ### 13.3 Perintah operasional
 | Perintah | Fungsi |
@@ -869,12 +882,13 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 | `php artisan db:seed` (DatabaseSeeder) | Data demo: **mengosongkan** budget, produk dan approval config, menimpa permission role. Hanya lokal, **jangan di production** |
 | `php artisan activity-logs:prune` | Pratinjau jumlah log yang lebih tua dari 5 tahun; `--execute` menghapusnya, `--years=N` mengganti masa simpan |
 | `php artisan app:fresh --seed` | Reset total (hanya lokal, **jangan di production**) |
+| `php artisan erp:approval-kam-defaults` | Pratinjau pemasangan langkah approval **KAM Customer** di level 1 RF, PO (Project only), Kasbon dan Expense Declaration semua perusahaan; `--execute` menyimpan (lihat §8.1). Aman diulang |
 | `php artisan erp:reset-test-data` | Menghitung data testing yang akan dihapus di **semua perusahaan aktif** (tidak menghapus apa pun). Dengan `--execute` (+ pertanyaan konfirmasi; `--force` melewatinya) mengosongkan: RF, PR, PO, GR, stok, PA/SID, invoice (+ rincian, pembayaran), Budget Parent, jatah customer, Sub Project, WID, Annual/Monthly Plan, Budget Plan Detail, kasbon, expense declaration, ADVEXNPJ, putaran approval, **customer, kendaraan**, notifikasi dan log aktivitas per perusahaan; di master: notifikasi, log aktivitas, pengajuan akun. Nomor urut mulai lagi dari 1. **Tetap:** user, role & permission, akses perusahaan, perusahaan, karyawan, departemen, jenis biaya, setting, approval config, supplier, produk (+ family/type/brand/model/UOM/mata uang), gudang, payment terms. File upload lama tidak dihapus. **Backup database dulu.** |
 
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-06: **474 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-06: **485 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -895,6 +909,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-06 | 1.21 | **Approval KAM Customer:** di Approval Config sebuah langkah RF/PO/Kasbon/Expense Declaration bisa ditujukan ke "KAM Customer" — otomatis ke KAM customer dokumen (lewat Sub Project/WID), ke role admin bila customer belum punya KAM, dan dilewati untuk dokumen Non Project. KAM kini wajib di Customer (juga di form cepat Invoice). Perintah `erp:approval-kam-defaults` memasang langkah itu di level 1. **Anggaran Departemen:** head divisi (`department_budgets.manage`) mengisi anggaran departemennya sendiri per tahun dan jenis biaya; superadmin/admin semua departemen, Finance/CEO melihat. Terpakai = PO Non Project Approved/Completed. RF Non Project yang melewati anggaran atau belum punya anggaran mendapat peringatan (halaman RF dan pesan submit), tidak diblokir. Pengeluaran Departemen menampilkan anggaran dan sisa. |
 | 2026-12-06 | 1.20 | Perintah baru **`erp:reset-test-data`** untuk mulai testing dari nol di server: tanpa `--execute` hanya menghitung; dengan `--execute` mengosongkan semua transaksi, struktur budget, customer dan kendaraan di semua perusahaan, plus notifikasi, log aktivitas dan pengajuan akun. User, role & permission, perusahaan, karyawan, departemen, jenis biaya, approval config dan master data (supplier, produk, gudang, payment terms) tetap. |
 | 2026-12-06 | 1.19 | **Invoice memilih Customer dari master** (wajib untuk invoice baru, customer aktif; NPWP dan alamat tampil), dengan tombol **+ Customer Baru** di form invoice yang langsung menyimpan dan memilih customer. Nama customer saat itu tetap disimpan; invoice lama tanpa customer tetap jalan. Customer yang dipakai invoice tidak bisa dihapus. **Halaman Rekap Budget** (pemegang `budget_parents.view`): pohon Budget Parent → Customer → Code project → WID → Jenis Biaya dengan budget, dibagi, belum dibagi, plan, terpakai dan sisa, filter tahun dan Budget Parent. |
 | 2026-12-06 | 1.18 | **Budget per Customer** (skema Finance): Budget Parent = budget tahunan (kolom Tahun wajib; kolom KAM dihapus, KAM di Customer). Di halaman Budget Parent ada **Budget per Customer**: jatah tiap customer aktif (satu per tahun), Σ jatah ≤ total, tidak bisa diturunkan di bawah alokasi WID-nya. Sub Project wajib memilih Budget Customer (Budget Parent ikut otomatis), pindah jatah dicek sisa tujuan. **Alokasi WID dibatasi sisa jatah customer** (bukan lagi total Budget Parent); Sub Project lama tanpa customer tetap mengambil dari Budget Parent. Sisa Budget Parent = total − Σ jatah customer − WID Sub Project lama. Budget Parent yang masih punya jatah/Sub Project tidak bisa dihapus; customer yang punya jatah tidak bisa dihapus. Customer dan KAM tampil di daftar/detail Sub Project dan detail Annual Plan. |
@@ -963,13 +978,12 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
 - Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Rekap pohon sudah ada (§7.10). Belum: approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
 - Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
-- Anggaran Departemen untuk RF Non Project: per departemen, per tahun, per jenis biaya, diisi kepala departemen; lewat anggaran hanya peringatan. Departemen belum punya kolom kepala departemen.
 - Data transaksi di lokal dan server masih data testing; dibersihkan dengan `erp:reset-test-data` (§13.3) sebelum testing bersama.
 
 **Hak akses**
 - Masih ada halaman yang tidak mengecek permission di server: submit PO, halaman cetak PO/GR, dashboard, daftar WID per project.
 - Permission `projects.*`, `hr_attendances.*`, `hr_payroll.*`, `custom_reports.create/export/delete` ada di menu Role tapi tidak dicek di kode.
-- Approver level 1 kasbon dan expense ("KAM Approval") saat ini Sesa (GA), hasil pemindahan dari akun lama Budi. Perlu dipastikan siapa KAM yang benar.
+- Approver level 1 kasbon dan expense ("KAM Approval") lama masih ke Sesa (GA) sampai `erp:approval-kam-defaults --execute` dijalankan; sesudahnya ke KAM customer masing-masing. Langkah KAM yang jatuh ke role admin (customer tanpa KAM) belum mengirim notifikasi ke admin.
 - Notifikasi dan tombol Approve di riwayat approval hanya untuk user yang ditunjuk. Konfigurasi lama yang masih ditujukan ke role (ditandai "Ganti ke user") perlu diganti ke user.
 
 **Data dan perilaku**

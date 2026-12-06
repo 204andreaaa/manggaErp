@@ -8,6 +8,8 @@ use Tests\ErpTestCase;
 /** Master Customer: per company, customers.* permissions, unused ones deleted, used ones only deactivated. */
 class CustomerTest extends ErpTestCase
 {
+    private ?int $kamId = null;
+
     private function payload(array $overrides = []): array
     {
         return array_merge([
@@ -18,7 +20,7 @@ class CustomerTest extends ErpTestCase
             'contact_name' => 'Budi',
             'contact_phone' => '0812000111',
             'contact_email' => 'budi@ift.test',
-            'kam_user_id' => null,
+            'kam_user_id' => $this->kamId ??= $this->makeUser('staff')->id,
             'status' => 'active',
         ], $overrides);
     }

@@ -113,8 +113,10 @@ class ApprovalConfigController extends Controller
             'record_type' => 'required|in:request_form,purchase_order,payment_advice,advance_request,expense_declaration,po_verification,gr_verification',
             'level' => 'required|integer|min:1',
             'name' => 'required|string|max:100',
-            // Every step is approved by one named person, so a user is required.
-            'user_id' => 'required|exists:master.users,id',
+            // Every step is approved by one named person: a chosen user, or the KAM
+            // of the document's customer (RF / PO / kasbon / expense declaration).
+            'assign_type' => 'nullable|in:user,kam',
+            'user_id' => 'required_unless:assign_type,kam|nullable|exists:master.users,id',
             'min_amount' => 'nullable|numeric|min:0',
             // Min kosong = 0, jadi 'gte:min_amount' tidak dipakai (selalu gagal kalau Min kosong).
             'max_amount' => ['nullable', 'numeric', 'min:0', function ($attribute, $value, $fail) use ($request) {
@@ -141,6 +143,16 @@ class ApprovalConfigController extends Controller
         // saving an old role-based step turns it into a user step
         $data['role_id'] = null;
 
+        $data['use_customer_kam'] = ($data['assign_type'] ?? 'user') === 'kam';
+        unset($data['assign_type']);
+        if ($data['use_customer_kam']) {
+            if (!in_array($data['record_type'], ErpApprovalConfig::KAM_TYPES, true)) {
+                throw ValidationException::withMessages([
+                    'assign_type' => 'KAM Customer hanya untuk RF, PO, Kasbon dan Expense Declaration (dokumen yang punya customer).',
+                ]);
+            }
+            $data['user_id'] = null;
+        }
         return $data;
     }
 

@@ -49,6 +49,7 @@ class ApprovalController extends Controller
                 })
                 ->orderBy('level')
                 ->get();
+            $configs = \App\Services\ApprovalAssignee::apply($configs, $requestForm);
 
             if ($configs->isEmpty()) {
                 DB::rollBack();
@@ -91,7 +92,10 @@ class ApprovalController extends Controller
                 );
             }
 
-            return redirect()->back()->with('success', 'Request Form submitted for approval successfully.');
+            $warning = \App\Services\DepartmentBudget::warningFor($requestForm->fresh());
+
+            return redirect()->back()->with('success', 'Request Form submitted for approval successfully.'
+                .($warning ? ' Catatan: '.\App\Services\DepartmentBudget::message($warning) : ''));
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal submit Request Form: ' . $e->getMessage());

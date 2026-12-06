@@ -136,15 +136,22 @@
           <label class="form-label">Nama <span class="text-danger">*</span></label>
           <input type="text" name="name" class="form-control" maxlength="150" required>
         </div>
-        <div class="col-12">
+        <div class="col-md-6">
           <label class="form-label">NPWP</label>
           <input type="text" name="npwp" class="form-control" maxlength="30">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">KAM <span class="text-danger">*</span></label>
+          <select name="kam_user_id" class="form-select" required>
+            <option value="">-- Pilih KAM --</option>
+            @foreach($kamUsers as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+          </select>
         </div>
         <div class="col-12">
           <label class="form-label">Alamat</label>
           <textarea name="address" class="form-control" rows="2" maxlength="1000"></textarea>
         </div>
-        <div class="col-12 form-text">Kontak dan KAM bisa dilengkapi nanti di menu Finance → Customer.</div>
+        <div class="col-12 form-text">Kontak bisa dilengkapi nanti di menu Finance → Customer.</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>

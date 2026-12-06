@@ -220,6 +220,7 @@ class ExpenseDeclarationController extends Controller
                 ->forAmount($amount)
                 ->orderBy('level')
                 ->get();
+            $configs = \App\Services\ApprovalAssignee::apply($configs, $expenseDeclaration);
 
             if ($configs->isEmpty()) {
                 return redirect()->back()->with('error', 'Approval flow is not configured for this record type.');

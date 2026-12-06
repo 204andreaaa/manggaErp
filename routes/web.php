@@ -71,6 +71,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::put('budget-customers/{budgetCustomer}', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'update'])->name('budget-customers.update');
         Route::delete('budget-customers/{budgetCustomer}', [\App\Http\Controllers\Erp\BudgetCustomerController::class, 'destroy'])->name('budget-customers.destroy');
         Route::get('department-spending', [\App\Http\Controllers\Erp\DepartmentSpendingController::class, 'index'])->name('department-spending.index');
+        // Anggaran Departemen (non project RF), entered by each division head
+        Route::get('department-budgets', [\App\Http\Controllers\Erp\DepartmentBudgetController::class, 'index'])->name('department-budgets.index');
+        Route::post('department-budgets', [\App\Http\Controllers\Erp\DepartmentBudgetController::class, 'store'])->name('department-budgets.store');
         Route::get('department-spending/{department}', [\App\Http\Controllers\Erp\DepartmentSpendingController::class, 'show'])->name('department-spending.show');
 
 

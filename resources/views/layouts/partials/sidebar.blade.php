@@ -239,6 +239,16 @@ $isSystemOpen = request()->routeIs('erp.users.*')
         </li>
         @endif
 
+        {{-- Anggaran Departemen: each division head enters their own department's budget --}}
+        @if($u?->hasPermission('department_budgets.manage') || $u?->hasPermission('department_spending.view'))
+        <li id="menu-item-erp-department-budgets" class="menu-item {{ request()->routeIs('erp.department-budgets.*') ? 'active' : '' }}">
+            <a href="{{ $rl('erp.department-budgets.index') }}" class="menu-link d-flex align-items-center">
+                <i class="menu-icon tf-icons bx bx-wallet text-success"></i>
+                <div class="text-truncate">Anggaran Departemen</div>
+            </a>
+        </li>
+        @endif
+
         {{-- Purchase Orders (PO) --}}
         @if($canSeePO)
         <li id="menu-item-erp-purchase-orders" class="menu-item {{ request()->routeIs('erp.purchase-orders.*') ? 'active' : '' }}">

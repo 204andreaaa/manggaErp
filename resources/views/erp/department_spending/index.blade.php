@@ -33,6 +33,7 @@
             <th class="text-end" title="Total RF Non Project yang sudah Approved (tanggal RF)">Nilai RF Approved</th>
             <th class="text-end">PO</th>
             <th class="text-end" title="Total PO (incl. tax) berstatus Approved/Completed (tanggal PO)">Terpakai (PO)</th>
+            @if($year !== 'all')<th class="text-end" title="Anggaran Departemen tahun ini, semua jenis biaya">Anggaran</th><th class="text-end">Sisa</th>@endif
           </tr>
         </thead>
         <tbody>
@@ -46,6 +47,10 @@
               <td class="text-end">{{ $money($row->rf_total) }}</td>
               <td class="text-end">{{ $row->po_count }}</td>
               <td class="text-end fw-semibold">{{ $money($row->po_total) }}</td>
+              @if($year !== 'all')
+                <td class="text-end">{!! $row->budget === null ? '<span class="text-muted">-</span>' : e($money($row->budget)) !!}</td>
+                <td class="text-end fw-semibold">@if($row->budget !== null)<span class="{{ $row->budget - $row->po_total < 0 ? 'text-danger' : 'text-success' }}">{{ $money($row->budget - $row->po_total) }}</span>@endif</td>
+              @endif
             </tr>
           @endforeach
         </tbody>
@@ -56,6 +61,7 @@
             <td class="text-end">{{ $money($rows->sum('rf_total')) }}</td>
             <td class="text-end">{{ $rows->sum('po_count') }}</td>
             <td class="text-end">{{ $money($rows->sum('po_total')) }}</td>
+            @if($year !== 'all')<td class="text-end">{{ $money($rows->sum('budget')) }}</td><td></td>@endif
           </tr>
         </tfoot>
       </table>

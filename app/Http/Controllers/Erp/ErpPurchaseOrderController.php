@@ -549,6 +549,7 @@ class ErpPurchaseOrderController extends Controller
                 })
                 ->orderBy('level')
                 ->get();
+            $configs = \App\Services\ApprovalAssignee::apply($configs, $purchaseOrder);
 
             $setPending = false;
             foreach ($configs as $config) {

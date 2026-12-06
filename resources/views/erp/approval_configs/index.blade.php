@@ -332,9 +332,22 @@
             <input type="text" name="name" class="form-control" required placeholder="e.g. Finance Approval">
           </div>
 
-          {{-- Every step goes to one named person, so only a user can be picked. --}}
-          <input type="hidden" name="assign_type" value="user">
-          <div class="mb-3">
+          {{-- Every step goes to one named person: a chosen user, or the KAM of the document's customer. --}}
+          <div class="mb-3" id="assignTypeCol">
+            <label class="form-label fw-bold">Approver</label>
+            <div class="d-flex gap-4">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="assign_type" id="assignUser" value="user" checked>
+                <label class="form-check-label" for="assignUser">User tertentu</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="assign_type" id="assignKam" value="kam">
+                <label class="form-check-label" for="assignKam">KAM Customer</label>
+              </div>
+            </div>
+            <div class="form-text" id="kamNote" style="display:none">Langkah ini otomatis ke <b>KAM customer</b> dokumennya (dari code project / WID). Customer tanpa KAM → ke role <b>admin</b> (superadmin tetap bisa). Dokumen Non Project melewati langkah ini.</div>
+          </div>
+          <div class="mb-3" id="userPickCol">
             <label class="form-label fw-bold">Approver (User) <span class="text-danger">*</span></label>
             <select name="user_id" id="userIdSelect" class="form-select" required>
               <option value="">-- Select User --</option>
@@ -402,6 +415,22 @@ document.addEventListener('DOMContentLoaded', function() {
     const addConfigModal = document.getElementById('addConfigModal');
 
     const userIdSelect = document.getElementById('userIdSelect');
+    const kamTypes = @json(\App\Models\Erp\ErpApprovalConfig::KAM_TYPES);
+    const assignKam = document.getElementById('assignKam');
+    const assignUser = document.getElementById('assignUser');
+
+    function updateAssignFields() {
+        const kamAllowed = kamTypes.includes(recordTypeSelect.value);
+        document.getElementById('assignTypeCol').style.display = kamAllowed ? '' : 'none';
+        if (!kamAllowed) assignUser.checked = true;
+        const kam = assignKam.checked;
+        document.getElementById('userPickCol').style.display = kam ? 'none' : '';
+        document.getElementById('kamNote').style.display = kam ? '' : 'none';
+        userIdSelect.required = !kam;
+        if (kam) userIdSelect.value = '';
+    }
+    assignKam.addEventListener('change', updateAssignFields);
+    assignUser.addEventListener('change', updateAssignFields);
 
     function updateModalFields() {
         if (!recordTypeSelect) return;
@@ -438,6 +467,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 nameInput.value = '';
             }
         }
+        updateAssignFields();
     }
 
     function resetForm() {
@@ -466,6 +496,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             // a legacy role-based step has no user yet; the admin must pick one to save it
             userIdSelect.value = config.user_id ?? '';
+            (config.use_customer_kam ? assignKam : assignUser).checked = true;
 
             document.querySelector('select[name="is_project"]').value = (config.is_project === null || config.is_project === undefined) ? '' : (config.is_project ? '1' : '0');
             document.querySelector('input[name="min_amount"]').value = config.min_amount ?? '';

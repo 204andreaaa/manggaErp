@@ -82,6 +82,13 @@ if ($isGA || $isLogistik) {
                             <i class="bx bx-file text-primary me-2"></i> Request Form (RF)
                         </a>
                     </li>
+                    @if($u?->hasPermission('department_budgets.manage') || $u?->hasPermission('department_spending.view'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.department-budgets.*') ? 'active' : '' }}" href="{{ $rl('erp.department-budgets.index') }}">
+                            <i class="bx bx-wallet text-success me-2"></i> Anggaran Departemen
+                        </a>
+                    </li>
+                    @endif
                     <li>
                         <a class="dropdown-item {{ request()->routeIs('erp.purchase-orders.*') ? 'active' : '' }}" href="{{ $rl('erp.purchase-orders.index') }}">
                             <i class="bx bx-cart text-info me-2"></i> Purchase Orders (PO)

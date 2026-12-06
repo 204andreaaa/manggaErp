@@ -94,12 +94,13 @@ class CustomerController extends Controller
             'contact_name' => ['nullable', 'string', 'max:120'],
             'contact_phone' => ['nullable', 'string', 'max:40'],
             'contact_email' => ['nullable', 'email', 'max:150'],
-            'kam_user_id' => ['nullable', 'integer', Rule::exists(User::class, 'id')],
+            'kam_user_id' => ['required', 'integer', Rule::exists(User::class, 'id')],
             'status' => ['required', Rule::in(ErpCustomer::STATUSES)],
         ], [
             'customer_code.regex' => 'Kode hanya huruf, angka, garis bawah (_) atau tanda minus (-).',
             'customer_code.unique' => 'Kode ini sudah dipakai customer lain.',
             'contact_email.email' => 'Email kontak tidak valid.',
+            'kam_user_id.required' => 'Pilih KAM customer ini (approval KAM dokumen project dikirim ke dia).',
         ]);
         $data['customer_code'] = strtoupper(trim($data['customer_code']));
         $data['name'] = trim($data['name']);

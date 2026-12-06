@@ -266,9 +266,9 @@ class InvoiceTest extends ErpTestCase
         $this->actingInProject($this->makeUser('finance'));
         $this->get(route('erp.invoices.create'))->assertOk()->assertSee('Customer Baru');
 
-        $this->postJson(route('erp.customers.store'), ['customer_code' => 'surge', 'name' => 'PT Surge', 'status' => 'active'])
+        $this->postJson(route('erp.customers.store'), ['customer_code' => 'surge', 'name' => 'PT Surge', 'kam_user_id' => $this->finance->id, 'status' => 'active'])
             ->assertCreated()->assertJsonPath('customer.customer_code', 'SURGE');
-        $this->postJson(route('erp.customers.store'), ['customer_code' => 'SURGE', 'name' => 'Lagi', 'status' => 'active'])
+        $this->postJson(route('erp.customers.store'), ['customer_code' => 'SURGE', 'name' => 'Lagi', 'kam_user_id' => $this->finance->id, 'status' => 'active'])
             ->assertStatus(422)->assertJsonValidationErrors('customer_code');
 
         // someone without customers.create does not get the button

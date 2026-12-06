@@ -288,6 +288,10 @@ class InvoiceController extends Controller
                 ->when($invoice?->customer_id, fn ($w) => $w->orWhere('id', $invoice->customer_id)))
                 ->orderBy('name')->get(['id', 'customer_code', 'name', 'npwp', 'address', 'status']),
             'canAddCustomer' => auth()->user()->hasPermission('customers.create'),
+            // KAM choices for the quick add (a customer needs a KAM)
+            'kamUsers' => auth()->user()->hasPermission('customers.create')
+                ? \App\Models\User::where('status', 'active')->orderBy('name')->get(['id', 'name'])
+                : collect(),
         ];
     }
 

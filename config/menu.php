@@ -35,6 +35,14 @@ return [
             'icon'        => 'bx bx-buildings',
             'permissions' => ['department_spending.view'],
         ],
+        [
+            'key'         => 'department_budgets',
+            'label'       => 'Anggaran Departemen',
+            'route'       => 'erp.department-budgets.index',
+            'group'       => 'project',
+            'icon'        => 'bx bx-wallet',
+            'permissions' => ['department_budgets.manage'],
+        ],
 
         // ================== PROCUREMENT & GA ==================
         [

@@ -144,6 +144,9 @@ class RolePermissionSeeder extends Seeder
         'staff_project' => [['customers.view'], []],
     ];
 
+    /** Division heads enter the Anggaran Departemen of their own department (not their staff). */
+    public const DEPARTMENT_BUDGET_HEADS = ['head_project', 'head_procurement', 'head_logistic', 'head_finance', 'head_hr'];
+
     /** What a staff member does not get compared to the head of the same division. */
     private const HEAD_ONLY_ACTIONS = ['approve', 'reject', 'delete', 'verify', 'delete_pr'];
 
@@ -185,8 +188,10 @@ class RolePermissionSeeder extends Seeder
             return null;
         }
 
+        $extra = in_array($slug, self::DEPARTMENT_BUDGET_HEADS, true) ? ['department_budgets.manage'] : [];
+
         return [
-            'permissions' => array_values(array_unique(array_merge($row[1], RoleSeeder::RF_FOR_EVERYONE))),
+            'permissions' => array_values(array_unique(array_merge($row[1], RoleSeeder::RF_FOR_EVERYONE, $extra))),
             'menu_keys' => array_values(array_unique(array_merge($row[2], ['request_forms']))),
         ];
     }

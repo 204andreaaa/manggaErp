@@ -32,6 +32,10 @@ class DepartmentSpendingController extends Controller
             ->selectRaw('request_forms.department_id, COUNT(*) as po_count, SUM(erp_purchase_orders.total_po_amount_with_tax) as po_total')
             ->groupBy('request_forms.department_id')->get()->keyBy('department_id');
 
+        // Anggaran Departemen of the year (all expense types together)
+        $budgets = $year === 'all' ? collect() : \App\Models\Erp\ErpDepartmentBudget::where('year', (int) $year)
+            ->selectRaw('department_id, SUM(amount) as total')->groupBy('department_id')->pluck('total', 'department_id');
+
         $rows = Department::orderBy('name')->get()
             ->filter(fn (Department $d) => $d->status === 'active' || isset($rfs[$d->id]) || isset($pos[$d->id]))
             ->map(fn (Department $d) => (object) [
@@ -40,6 +44,7 @@ class DepartmentSpendingController extends Controller
                 'rf_total' => (float) ($rfs[$d->id]->rf_total ?? 0),
                 'po_count' => (int) ($pos[$d->id]->po_count ?? 0),
                 'po_total' => (float) ($pos[$d->id]->po_total ?? 0),
+                'budget' => isset($budgets[$d->id]) ? (float) $budgets[$d->id] : null,
             ])->values();
 
         $unassigned = RequestForm::where('record_type', 'non_project')->whereNull('department_id')->count();

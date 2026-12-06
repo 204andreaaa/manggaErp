@@ -44,6 +44,13 @@
     </div>
   @endif
 
+  @php $deptBudgetWarning = \App\Services\DepartmentBudget::warningFor($rf); @endphp
+  @if($deptBudgetWarning)
+    <div class="alert alert-warning shadow-sm mb-4" role="alert">
+      <i class="bx bx-error me-1"></i><b>Anggaran Departemen:</b> {{ \App\Services\DepartmentBudget::message($deptBudgetWarning) }}
+    </div>
+  @endif
+
   {{-- Header & Actions --}}
   <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>

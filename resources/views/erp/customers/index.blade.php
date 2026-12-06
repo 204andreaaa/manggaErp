@@ -139,9 +139,9 @@
             <input type="text" name="npwp" class="form-control" maxlength="30">
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold">KAM (Key Account Manager)</label>
-            <select name="kam_user_id" class="form-select">
-              <option value="">-- Belum ada --</option>
+            <label class="form-label fw-semibold">KAM (Key Account Manager) <span class="text-danger">*</span></label>
+            <select name="kam_user_id" class="form-select" required>
+              <option value="">-- Pilih KAM --</option>
               @foreach($users as $u)
                 <option value="{{ $u->id }}">{{ $u->name }}{{ $u->status !== 'active' ? ' (nonaktif)' : '' }}</option>
               @endforeach
