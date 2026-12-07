@@ -1,17 +1,13 @@
 {{--
-  Two-column "label | value | label | value" field grid, Salesforce style.
+  Info grid: each field shows its label above its value.
   $left / $right: arrays of [label, value] where value is already-escaped HTML
-  (wrap plain text with e() at the call site).
+  (wrap plain text with e() at the call site). Left fields come first.
 --}}
-<table class="sf-fields">
-  <tbody>
-    @for($i = 0; $i < max(count($left), count($right)); $i++)
-      <tr>
-        <td class="sf-label">{{ $left[$i][0] ?? '' }}</td>
-        <td class="sf-value">{!! $left[$i][1] ?? '' !!}</td>
-        <td class="sf-label">{{ $right[$i][0] ?? '' }}</td>
-        <td class="sf-value">{!! $right[$i][1] ?? '' !!}</td>
-      </tr>
-    @endfor
-  </tbody>
-</table>
+<div class="sf-fields">
+  @foreach(array_merge($left, $right) as [$label, $value])
+    <div class="sf-field">
+      <div class="sf-label">{{ $label }}</div>
+      <div class="sf-value">{!! $value !!}</div>
+    </div>
+  @endforeach
+</div>

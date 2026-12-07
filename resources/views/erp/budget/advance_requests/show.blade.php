@@ -63,7 +63,7 @@
       <span class="sf-icon"><i class="bx bx-wallet"></i></span>
       <div><div class="sf-object">Advance Request</div><div class="sf-name">{{ $advanceRequest->code }}</div></div>
     </div>
-    <a href="{{ route('erp.advance-requests.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Back to List</a>
+    <a href="{{ route('erp.advance-requests.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
   </div>
 
   <div class="sf-card">

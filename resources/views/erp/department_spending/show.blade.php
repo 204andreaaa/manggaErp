@@ -18,9 +18,10 @@
     ['Kode', e($department->code)],
     ['Periode', e($year === 'all' ? 'Semua Tahun' : 'Tahun '.$year)],
   ];
-  $right = [
-    ['Nilai RF Approved', '<b>'.e($money($rfApprovedTotal)).'</b>'],
-    ['Terpakai (PO Approved/Completed)', '<b class="text-primary">'.e($money($poSpentTotal)).'</b>'],
+  $right = [];
+  $stats = [
+    ['Nilai RF Approved', $money($rfApprovedTotal), 'info', $requestForms->count().' RF'],
+    ['Terpakai (PO Approved/Completed)', $money($poSpentTotal), 'primary', $purchaseOrders->count().' PO'],
   ];
 @endphp
 <div class="container-xxl flex-grow-1 container-p-y sf-wrap" style="--sf-accent: #3a8ee0">
@@ -36,15 +37,17 @@
     </div>
   </div>
 
+  @include('erp.budget.partials.stat-cards', ['stats' => $stats])
+
+  <div class="sf-card">
+    <div class="sf-card-head"><h6><i class="bx bx-info-circle"></i>Ringkasan</h6></div>
+    @include('erp.budget.partials.sf-fields', ['left' => $left, 'right' => $right])
+  </div>
+
   @include('erp.budget.partials.jump-bar', ['sections' => [
     'rf' => ['Request Forms', $requestForms->count()],
     'po' => ['Purchase Orders', $purchaseOrders->count()],
   ]])
-
-  <div class="sf-card">
-    <div class="sf-card-head"><h6>Ringkasan</h6></div>
-    @include('erp.budget.partials.sf-fields', ['left' => $left, 'right' => $right])
-  </div>
 
   <div class="sf-card" id="rel-rf" style="--sf-accent: #9b6bd3">
     <div class="sf-card-head"><h6><i class="bx bx-file me-1"></i>Request Forms (Non Project)</h6></div>

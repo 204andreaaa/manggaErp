@@ -57,7 +57,7 @@
       @if($advance)
         <a href="{{ route('erp.advance-requests.show', $advance) }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-wallet me-1"></i>Back to {{ $advance->code }}</a>
       @endif
-      <a href="{{ route('erp.expense-declarations.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Back to List</a>
+      <a href="{{ route('erp.expense-declarations.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
     </div>
   </div>
 

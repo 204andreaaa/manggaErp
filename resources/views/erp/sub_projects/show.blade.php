@@ -12,19 +12,22 @@
   $allocated = (float) $workItems->sum('allocated_budget');
   $remaining = (float) $workItems->sum('remaining_budget');
   $left = [
-    ['Project Code', '<b>'.e($sp->sub_project_code).'</b>'],
-    ['Project Name', e($sp->name)],
-    ['Account (Budget Parent)', $bp ? '<a class="sf-link" href="'.e(route('erp.budget-parents.show', $bp)).'">'.e($bp->name).'</a>' : '-'],
+    ['Kode Project', '<b>'.e($sp->sub_project_code).'</b>'],
+    ['Nama Project', e($sp->name)],
+    ['Budget Parent', $bp ? '<a class="sf-link" href="'.e(route('erp.budget-parents.show', $bp)).'">'.e($bp->name).'</a>' : '-'],
     ['Customer', e($sp->customer ? $sp->customer->customer_code.' - '.$sp->customer->name : '-')],
     ['KAM', e($sp->customer?->kam?->name ?? '-')],
-    ['Last Modified', e($sp->updated_at?->format('Y/m/d H:i') ?? '-')],
   ];
   $right = [
-    ['Allocated ke WID', '<b>'.e($money($allocated)).'</b>'],
-    ['Terpakai', e($money($allocated - $remaining))],
-    ['Remaining (semua WID)', '<b class="'.($remaining <= 0 ? 'text-danger' : 'text-success').'">'.e($money($remaining)).'</b>'],
-    ['Jumlah WID', e($workItems->count())],
+    ['Terakhir Diubah', e($sp->updated_at?->format('d M Y H:i') ?? '-')],
   ];
+  $pool = $sp->budgetCustomer;
+  $stats = array_values(array_filter([
+    $pool ? ['Jatah Customer', $money($pool->allocated_budget), 'info', 'Sisa jatah '.$money($pool->remaining_budget)] : null,
+    ['Dialokasikan ke WID', $money($allocated), 'primary', $workItems->count().' WID'],
+    ['Terpakai', $money($allocated - $remaining), 'warning', 'Realisasi semua WID'],
+    ['Sisa (semua WID)', $money($remaining), $remaining <= 0 ? 'danger' : 'success', null],
+  ]));
   $sections = ['works' => ['Works (WID)', $workItems->count()]] + \App\Services\WorkItemUsage::sections($usage);
 @endphp
 <div class="container-xxl flex-grow-1 container-p-y sf-wrap" style="--sf-accent: #7f8de1">
@@ -32,17 +35,19 @@
   <div class="sf-head">
     <div class="d-flex align-items-center">
       <span class="sf-icon"><i class="bx bx-git-branch"></i></span>
-      <div><div class="sf-object">Project (Sub Project)</div><div class="sf-name">{{ $sp->name }}</div></div>
+      <div><div class="sf-object">Sub Project</div><div class="sf-name">{{ $sp->name }}</div></div>
     </div>
-    <a href="{{ route('erp.sub-projects.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Back to List</a>
+    <a href="{{ route('erp.sub-projects.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
+  </div>
+
+  @include('erp.budget.partials.stat-cards', ['stats' => $stats, 'progress' => [$allocated - $remaining, $allocated, 'Pemakaian budget WID']])
+
+  <div class="sf-card">
+    <div class="sf-card-head"><h6><i class="bx bx-info-circle"></i>Info Sub Project</h6></div>
+    @include('erp.budget.partials.sf-fields', ['left' => $left, 'right' => $right])
   </div>
 
   @include('erp.budget.partials.jump-bar', ['sections' => $sections])
-
-  <div class="sf-card">
-    <div class="sf-card-head"><h6>Project Detail</h6></div>
-    @include('erp.budget.partials.sf-fields', ['left' => $left, 'right' => $right])
-  </div>
 
   @include('erp.budget.partials.wid-list', ['workItems' => $workItems, 'money' => $money, 'showProject' => false])
 

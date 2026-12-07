@@ -11,17 +11,19 @@
   $allocated = (float) $workItems->sum('allocated_budget');
   $shared = (float) $bp->budgetCustomers->sum('allocated_budget');
   $left = [
-    ['Account Name', '<b>'.e($bp->name).'</b>'],
+    ['Nama', '<b>'.e($bp->name).'</b>'],
     ['Budget Code', e($bp->budget_code)],
     ['Tahun', e($bp->year ?? '-')],
-    ['Status', e($bp->status)],
+    ['Status', '<span class="badge '.($bp->status === 'Active' ? 'bg-label-success' : 'bg-label-secondary').'">'.e($bp->status).'</span>'],
   ];
   $right = [
-    ['Total Budget', '<b>'.e($money($bp->total_budget)).'</b>'],
-    ['Dibagi ke Customer', e($money($shared))],
-    ['Dialokasikan ke WID', e($money($allocated))],
-    ['Remaining Budget', '<b class="'.((float) $bp->remaining_budget <= 0 ? 'text-danger' : 'text-success').'">'.e($money($bp->remaining_budget)).'</b>'],
-    ['Last Modified', e($bp->updated_at?->format('Y/m/d H:i') ?? '-')],
+    ['Terakhir Diubah', e($bp->updated_at?->format('d M Y H:i') ?? '-')],
+  ];
+  $stats = [
+    ['Total Budget', $money($bp->total_budget), 'primary', 'Budget tahun '.($bp->year ?? '-')],
+    ['Dibagi ke Customer', $money($shared), 'info', $bp->budgetCustomers->count().' customer'],
+    ['Dialokasikan ke WID', $money($allocated), 'warning', $workItems->count().' WID'],
+    ['Sisa Budget', $money($bp->remaining_budget), (float) $bp->remaining_budget <= 0 ? 'danger' : 'success', 'Belum dibagi'],
   ];
   $sections = [
     'customers' => ['Budget per Customer', $bp->budgetCustomers->count()],
@@ -34,17 +36,19 @@
   <div class="sf-head">
     <div class="d-flex align-items-center">
       <span class="sf-icon"><i class="bx bx-buildings"></i></span>
-      <div><div class="sf-object">Account (Budget Parent)</div><div class="sf-name">{{ $bp->name }}</div></div>
+      <div><div class="sf-object">Budget Parent</div><div class="sf-name">{{ $bp->name }}</div></div>
     </div>
-    <a href="{{ route('erp.budget-parents.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Back to List</a>
+    <a href="{{ route('erp.budget-parents.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
+  </div>
+
+  @include('erp.budget.partials.stat-cards', ['stats' => $stats, 'progress' => [(float) $bp->total_budget - (float) $bp->remaining_budget, $bp->total_budget, 'Budget terbagi']])
+
+  <div class="sf-card">
+    <div class="sf-card-head"><h6><i class="bx bx-info-circle"></i>Info Budget Parent</h6></div>
+    @include('erp.budget.partials.sf-fields', ['left' => $left, 'right' => $right])
   </div>
 
   @include('erp.budget.partials.jump-bar', ['sections' => $sections])
-
-  <div class="sf-card">
-    <div class="sf-card-head"><h6>Account Detail</h6></div>
-    @include('erp.budget.partials.sf-fields', ['left' => $left, 'right' => $right])
-  </div>
 
   {{-- Budget per Customer --}}
   @php $canShare = auth()->user()->hasPermission('budget_parents.update') || auth()->user()->hasPermission('budgets.update'); @endphp

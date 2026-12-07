@@ -48,7 +48,7 @@
       <span class="sf-icon"><i class="bx bx-calendar"></i></span>
       <div><div class="sf-object">Annual Budget Plan</div><div class="sf-name">{{ $plan->code }}</div></div>
     </div>
-    <a href="{{ route('erp.annual-budget-plans.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Back to List</a>
+    <a href="{{ route('erp.annual-budget-plans.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bx bx-arrow-back me-1"></i>Kembali</a>
   </div>
 
   <div class="sf-card">
