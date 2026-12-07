@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.23 |
+| **Versi PRD** | 1.24 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -474,7 +474,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
   - Jatah tidak boleh diturunkan di bawah yang sudah dialokasikan ke WID-nya; jatah yang masih dipakai Sub Project tidak bisa dihapus. Jatah yang dihapus kembali ke Budget Parent.
 - Sisa = total − Σ jatah customer − Σ alokasi WID Sub Project lama yang belum punya customer. Total tidak boleh lebih kecil dari itu.
 - Budget Parent yang masih punya jatah customer atau Sub Project tidak bisa dihapus.
-- Halaman detail bergaya dashboard: kartu angka (Budget Parent: total, dibagi ke customer, ke WID, sisa; Sub Project: jatah customer, ke WID, terpakai, sisa; WID: alokasi, terpakai, sisa) dengan bar pemakaian, kartu info, lalu daftar terkait sebagai **tab** (Budget per Customer, Projects, WID, Annual Plan, RF, PO, Kasbon, Expense Declaration). Tab yang dibuka tersimpan di alamat (#rel-…) sehingga reload/link membuka tab yang sama. Gaya yang sama dipakai Budget Plans, Kasbon, Expense Declaration dan Pengeluaran Departemen.
+- Halaman detail bergaya dashboard: kartu angka (Budget Parent: total, dibagi ke customer, ke WID, sisa; Sub Project: jatah customer, ke WID, terpakai, sisa; WID: alokasi, terpakai, sisa) dengan bar pemakaian, kartu info, lalu daftar terkait sebagai **tab** (Budget per Customer, Projects, WID, Annual Plan, RF, PO, Kasbon, Expense Declaration). Tab yang dibuka tersimpan di alamat (#rel-…) sehingga reload/link membuka tab yang sama. Tabel di tiap tab punya kotak cari, pilihan 10/25/50 baris per halaman (default 10) dan tombol Previous / nomor halaman / Next; header tabel menempel saat di-scroll. Penyaringan dan halaman dikerjakan di browser (semua baris tetap dimuat). Gaya yang sama dipakai Budget Plans, Kasbon, Expense Declaration dan Pengeluaran Departemen.
 
 ### 7.3 Sub Project
 - Field: **Budget Customer** (wajib, pilih "Budget Parent / customer"; Budget Parent ikut otomatis), kode (unik), nama. Daftar dan halaman detail menampilkan customer dan KAM-nya.
@@ -910,6 +910,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-07 | 1.24 | Tabel di tab halaman budget (Budget Parent, Sub Project, WID, Pengeluaran Departemen) kini berhalaman: kotak cari, 10/25/50 baris per halaman, Previous / Next, header tabel menempel. |
 | 2026-12-07 | 1.23 | **Tampilan halaman budget diganti** dari gaya Salesforce ke gaya dashboard: header berwarna, kartu angka + bar pemakaian di Budget Parent, Sub Project, WID dan Pengeluaran Departemen; info dalam grid; daftar terkait jadi tab (bukan daftar panjang dengan baris lompatan); tabel dan kartu mengikuti tema gelap/terang. Label "Account" diganti "Budget Parent". Tanpa perubahan data atau aturan. |
 | 2026-12-06 | 1.22 | **Menu Budget Customer** di Admin Project (sidebar dan menu atas): daftar semua jatah customer lintas Budget Parent dengan filter, tambah jatah dengan memilih Budget Parent langsung (tanpa masuk detail Budget Parent), ubah dan hapus jatah. Aturan sama dengan kartu Budget per Customer. |
 | 2026-12-06 | 1.21 | **Approval KAM Customer:** di Approval Config sebuah langkah RF/PO/Kasbon/Expense Declaration bisa ditujukan ke "KAM Customer" — otomatis ke KAM customer dokumen (lewat Sub Project/WID), ke role admin bila customer belum punya KAM, dan dilewati untuk dokumen Non Project. KAM kini wajib di Customer (juga di form cepat Invoice). Perintah `erp:approval-kam-defaults` memasang langkah itu di level 1. **Anggaran Departemen:** head divisi (`department_budgets.manage`) mengisi anggaran departemennya sendiri per tahun dan jenis biaya; superadmin/admin semua departemen, Finance/CEO melihat. Terpakai = PO Non Project Approved/Completed. RF Non Project yang melewati anggaran atau belum punya anggaran mendapat peringatan (halaman RF dan pesan submit), tidak diblokir. Pengeluaran Departemen menampilkan anggaran dan sisa. |
