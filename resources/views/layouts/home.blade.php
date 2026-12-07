@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="{{ asset('sneat/assets/vendor/libs/perfect-scrollbar/perfect-scrollbar.css') }}" />
     <link rel="stylesheet" href="{{ asset('sneat/assets/vendor/libs/apex-charts/apex-charts.css') }}" />
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 
     {{-- Instant Theme & Layout Initialization (Zero Flicker) --}}
     <script>
@@ -346,6 +347,20 @@
             background-color: var(--primary-accent) !important;
             color: #ffffff !important;
         }
+        html[data-theme="dark"] .select2-container--bootstrap-5 .select2-selection,
+        html[data-theme="dark"] .select2-container--bootstrap-5 .select2-dropdown {
+            background-color: #0f172a !important;
+            border-color: var(--border-color) !important;
+            color: #ffffff !important;
+        }
+        html[data-theme="dark"] .select2-container--bootstrap-5 .select2-selection--single .select2-selection__rendered,
+        html[data-theme="dark"] .select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option {
+            color: #ffffff !important;
+        }
+        html[data-theme="dark"] .select2-container--bootstrap-5 .select2-dropdown .select2-results__options .select2-results__option.select2-results__option--highlighted {
+            background-color: var(--primary-accent) !important;
+        }
+        html[data-theme="dark"] .select2-container--bootstrap-5 .select2-dropdown .select2-search .select2-search__field,
         html[data-theme="dark"] .select2-search--dropdown .select2-search__field {
             background-color: #0f172a !important;
             border-color: var(--border-color) !important;
@@ -848,6 +863,9 @@
     <script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap5.min.js"></script>
 
     @stack('scripts')
+
+    {{-- Rupiah money fields, digits-only number fields, searchable dropdowns (app-wide) --}}
+    <script src="{{ asset('js/erp-inputs.js') }}?v={{ @filemtime(public_path('js/erp-inputs.js')) }}"></script>
 
     {{-- 🌓 THEME & LAYOUT CONTROLLER JS ENGINE --}}
     <script>

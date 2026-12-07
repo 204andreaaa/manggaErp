@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.24 |
+| **Versi PRD** | 1.25 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -762,6 +762,9 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - **Isi menu ikut divisi.** Grup divisi (Admin Project, GA, Procurement, Finance, Logistik, HR) hanya muncul untuk orang yang memegang pekerjaan divisi itu (menu modul utamanya dicentang di role). Modul divisi lain yang hanya perlu dilihat tidak punya menu; dokumennya dibuka dari tautan (mis. supplier dari PO/PA). Kasbon dan Expense Declaration ada di **Pengajuan Umum**. Budget Plans dan Pengeluaran Departemen ada di grup Admin Project, atau di grup Finance untuk orang Finance. Penerimaan Barang ada di grup GA untuk GA, dan di grup Logistik untuk orang Logistik.
 - **Tombol ikut permission.** Tombol tambah/ubah/hapus/ajukan/bayar hanya tampil bila user memegang permission aksinya; pemegang `.view` saja hanya melihat data.
 - Mode terang / gelap / otomatis, warna aksen bisa diganti; tersimpan di browser.
+- **Isian nominal (seluruh aplikasi) tampil sebagai Rupiah** saat diketik: `Rp 1.250.000` (titik ribuan; koma desimal maksimal 2 angka bila kolomnya boleh desimal). Isian dikenali dari namanya (amount, budget, price, cost, salary, total, nominal, value, plan, tax); kurs/persen/qty/tahun/level tidak. Yang dikirim ke server tetap angka biasa, jadi aturan validasi tidak berubah. Untuk sekarang semua nominal dianggap **IDR** (lihat Lampiran soal mata uang asing).
+- **Isian angka lain hanya menerima digit** (titik desimal hanya bila kolomnya desimal, tanda minus hanya bila boleh negatif); huruf, `e`, `+` ditolak, termasuk saat paste. Scroll mouse tidak lagi mengubah angka tanpa sengaja.
+- **Dropdown dengan 8 pilihan atau lebih punya kotak cari** (Select2, juga di dalam modal dan untuk pilihan yang dimuat belakangan). Script global `public/js/erp-inputs.js`.
 - Halaman error ramah dalam Bahasa Indonesia untuk 403, 404, 405, 419, 429, 500, 503.
 
 ### 11.7 Log Aktivitas (audit trail)
@@ -910,6 +913,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-07 | 1.25 | **Isian di seluruh aplikasi:** nominal tampil sebagai Rupiah saat diketik (`Rp 1.250.000`) tapi terkirim sebagai angka biasa; isian angka lain hanya menerima digit; dropdown 8+ pilihan punya kotak cari (Select2, tema Bootstrap 5, termasuk di modal). Script global `public/js/erp-inputs.js`. Semua nominal IDR untuk sekarang. |
 | 2026-12-07 | 1.24 | Tabel di tab halaman budget (Budget Parent, Sub Project, WID, Pengeluaran Departemen) kini berhalaman: kotak cari, 10/25/50 baris per halaman, Previous / Next, header tabel menempel. |
 | 2026-12-07 | 1.23 | **Tampilan halaman budget diganti** dari gaya Salesforce ke gaya dashboard: header berwarna, kartu angka + bar pemakaian di Budget Parent, Sub Project, WID dan Pengeluaran Departemen; info dalam grid; daftar terkait jadi tab (bukan daftar panjang dengan baris lompatan); tabel dan kartu mengikuti tema gelap/terang. Label "Account" diganti "Budget Parent". Tanpa perubahan data atau aturan. |
 | 2026-12-06 | 1.22 | **Menu Budget Customer** di Admin Project (sidebar dan menu atas): daftar semua jatah customer lintas Budget Parent dengan filter, tambah jatah dengan memilih Budget Parent langsung (tanpa masuk detail Budget Parent), ubah dan hapus jatah. Aturan sama dengan kartu Budget per Customer. |
@@ -981,7 +985,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
 - Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Rekap pohon sudah ada (§7.10). Belum: approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
-- Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs.
+- Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs; total RF menjumlah nilai asli semua item apa pun mata uangnya, dan nilai item disimpan bulat (sen hilang). Keputusan 2026-12-07: **sementara semua transaksi IDR**. Usulan bila valas dibutuhkan (mis. tagihan AI dalam USD): satu mata uang + kurs per dokumen (RF, PO, PA, Invoice, Kasbon, Expense Declaration), simpan nilai asli dan nilai IDR, budget/laporan memakai nilai IDR. Menunggu jawaban Finance: sumber kurs, kurs mana yang memotong budget (RF/PO/bayar), dan alur tagihan langganan (RF–PO–PA atau Kasbon/Expense).
 - Data transaksi di lokal dan server masih data testing; dibersihkan dengan `erp:reset-test-data` (§13.3) sebelum testing bersama.
 
 **Hak akses**

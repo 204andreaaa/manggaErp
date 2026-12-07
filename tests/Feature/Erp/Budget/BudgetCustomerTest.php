@@ -134,7 +134,9 @@ class BudgetCustomerTest extends ErpTestCase
         $this->get(route('erp.budget-parents.show', $parent))->assertOk()
             ->assertSee('Budget per Customer')->assertSee('PT IFT Indonesia')->assertSee('Kam Andi')
             // number tiles and the related lists as tabs
-            ->assertSee('Sisa Budget')->assertSee('IDR 500.000')->assertSee('data-sf-target="rel-customers"', false);
+            ->assertSee('Sisa Budget')->assertSee('IDR 500.000')->assertSee('data-sf-target="rel-customers"', false)
+            // app-wide Rupiah fields, digits-only numbers and searchable dropdowns
+            ->assertSee('js/erp-inputs.js', false)->assertSee('select2-bootstrap-5-theme', false);
         $this->get(route('erp.sub-projects.show', $sub))->assertOk()->assertSee('PT IFT Indonesia')->assertSee('Kam Andi');
         $this->get(route('erp.annual-budget-plans.show', $annual))->assertOk()->assertSee('Kam Andi');
     }
