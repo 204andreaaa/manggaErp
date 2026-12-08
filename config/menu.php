@@ -162,6 +162,14 @@ return [
             'permissions' => ['stocks.view', 'stocks.adjust'],
         ],
         [
+            'key'         => 'goods_issues',
+            'label'       => 'Barang Keluar',
+            'route'       => 'erp.goods-issues.index',
+            'group'       => 'inventory',
+            'icon'        => 'bx bx-export',
+            'permissions' => ['goods_issues.view', 'goods_issues.create', 'goods_issues.verify', 'goods_issues.delete'],
+        ],
+        [
             'key'         => 'warehouses',
             'label'       => 'Warehouses & Depo',
             'route'       => 'erp.warehouses.index',

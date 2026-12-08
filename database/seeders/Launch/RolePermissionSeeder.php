@@ -62,11 +62,12 @@ class RolePermissionSeeder extends Seeder
         'goods_receipts.view', 'goods_receipts.create', 'goods_receipts.update', 'goods_receipts.delete',
         'goods_receipts.verify', 'goods_receipts.print',
         'stocks.view', 'stocks.adjust',
+        'goods_issues.view', 'goods_issues.create', 'goods_issues.verify', 'goods_issues.delete',
         'warehouses.view', 'warehouses.create', 'warehouses.update', 'warehouses.delete',
         'suppliers.view', 'products.view',
     ];
 
-    private const LOGISTIC_MENUS = ['purchase_orders', 'goods_receipts', 'stocks', 'warehouses', 'products', 'uoms'];
+    private const LOGISTIC_MENUS = ['purchase_orders', 'goods_receipts', 'stocks', 'goods_issues', 'warehouses', 'products', 'uoms'];
 
     private const GA = [
         'request_forms.update',

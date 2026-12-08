@@ -30,6 +30,7 @@ class ResetTestDataCommand extends Command
         'erp_purchase_requests', 'erp_purchase_request_items',
         'erp_purchase_orders', 'erp_purchase_order_items',
         'erp_goods_receipts', 'erp_goods_receipt_items', 'erp_stocks',
+        'erp_goods_issues', 'erp_goods_issue_items', 'erp_goods_returns', 'erp_goods_return_items',
         // finance
         'erp_payment_advices', 'erp_payment_advice_details',
         'erp_invoices', 'erp_invoice_details', 'erp_invoice_payments',

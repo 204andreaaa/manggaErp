@@ -32,6 +32,12 @@ class WorkItemUsage
                 ->whereIn('work_id', $ids)->latest()->get(),
             'declarations' => ExpenseDeclaration::with(['advanceRequest', 'work'])
                 ->whereIn('work_id', $ids)->latest()->get(),
+            // material from the warehouse: verified Barang Keluar lines, used = out - returned
+            'materials' => \App\Models\Erp\ErpGoodsIssueItem::with(['product.uom', 'goodsIssue.workItem'])
+                ->whereHas('goodsIssue', fn ($q) => $q->where('status', 'Issued')->whereIn('work_item_id', $ids))
+                ->get()
+                ->each(fn ($item) => $item->returned = $item->returnedQty(true))
+                ->sortByDesc(fn ($item) => $item->goodsIssue->date)->values(),
         ];
     }
 
@@ -44,6 +50,7 @@ class WorkItemUsage
             'po' => ['Purchase Orders', $usage['purchaseOrders']->count()],
             'advance' => ['Advance Request', $usage['advanceRequests']->count()],
             'declaration' => ['Expense Declaration', $usage['declarations']->count()],
+            'material' => ['Material Gudang', $usage['materials']->count()],
         ];
     }
 

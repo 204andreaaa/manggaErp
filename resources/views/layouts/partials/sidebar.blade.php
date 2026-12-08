@@ -26,7 +26,7 @@ $isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->ca
 $budgetInFinance = !$isAdminProject && $isFinance;
 $canSeeBudgetPlans = $isSuperAdmin || $u?->canSeeMenu('annual_budget_plans');
 $canSeeDeptSpending = $isSuperAdmin || $u?->hasPermission('department_spending.view');
-$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses');
+$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses') || $u?->canSeeMenu('goods_issues');
 $isHRIS         = $isSuperAdmin || $u?->canSeeMenu('departments') || $u?->canSeeMenu('employees') || $u?->canSeeMenu('hr_attendances') || $u?->canSeeMenu('hr_payroll');
 $isCEO          = $isSuperAdmin || $u?->hasRole('ceo');
 
@@ -113,6 +113,7 @@ $isFinanceOpen = request()->routeIs('erp.payment-advices.*')
     || ($isBudgetRoute && $budgetInFinance);
 
 $isLogistikOpen = request()->routeIs('erp.stocks.*')
+    || request()->routeIs('erp.goods-issues.*')
     || request()->routeIs('erp.warehouses.*')
     || (!$isGA && request()->routeIs('erp.goods-receipts.*'));
 
@@ -499,6 +500,14 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     <a href="{{ $rl('erp.stocks.index') }}" class="menu-link">
                         <i class="bx bx-layer me-2"></i>
                         <div class="text-truncate">Inventory Stocks</div>
+                    </a>
+                </li>
+                @endif
+                @if($isSuperAdmin || $u?->canSeeMenu('goods_issues'))
+                <li class="menu-item {{ request()->routeIs('erp.goods-issues.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.goods-issues.index') }}" class="menu-link">
+                        <i class="bx bx-export me-2"></i>
+                        <div class="text-truncate">Barang Keluar</div>
                     </a>
                 </li>
                 @endif

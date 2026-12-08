@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.26 |
+| **Versi PRD** | 1.27 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -312,7 +312,19 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Status stok** memakai **Min. Stok** dari master Produk dan dicek **per baris** (produk + gudang + supplier), jadi terlihat stok dari supplier mana yang kurang: *Out of Stock* bila qty ≤ 0, *Low Stock* bila qty ≤ Min. Stok, selain itu *In Stock*. Produk tanpa Min. Stok hanya bisa *In Stock* / *Out of Stock*. Angka minimum ditampilkan di bawah status.
 - UOM yang tampil adalah UOM di master Produk (bukan UOM PO); mengganti UOM produk tidak mengonversi qty yang sudah ada.
 - Penerimaan bertahap: setiap GR punya status sendiri; stok bertambah per GR saat GR itu diverifikasi. GR yang masih Recorded sudah mengurangi sisa qty PO tetapi belum menambah stok.
-- Stok hanya bertambah dari GR Received dan dibangun ulang oleh perintah `erp:sync-stocks`. **Belum ada penyesuaian manual atau retur.**
+- Stok bertambah dari GR Received dan Pengembalian yang diverifikasi, berkurang dari Barang Keluar yang diverifikasi. Perintah `erp:sync-stocks` membangun ulang stok dari GR Received lalu memutar ulang Barang Keluar dan Pengembalian yang sudah diverifikasi. **Belum ada penyesuaian manual / stock opname** (direncanakan).
+
+#### 5.5.1 Barang Keluar & Pengembalian
+**Tujuan:** mencatat barang yang dikirim dari gudang ke lapangan (WID, lokasi), sisa yang dikembalikan, dan pemakaian per WID.
+- **Menu:** Logistik & Gudang → **Barang Keluar** (`goods_issues.view`). Nomor `BK-YYYY-MM-NNNNN`, pengembalian `PB-YYYY-MM-NNNNN`.
+- **Field Barang Keluar:** tanggal, **gudang asal**, **WID tujuan** (wajib), **lokasi / site** (wajib, teks bebas), alamat/catatan lokasi (opsional, bisa koordinat), **penerima / teknisi** (wajib), keterangan; per baris: barang (baris stok gudang itu = produk + supplier, hanya produk fisik) dan qty (> 0), catatan.
+- **Status:** **Recorded** (dibuat, `goods_issues.create`) → **Issued** (diverifikasi, `goods_issues.verify`): stok baris supplier itu berkurang.
+- **Batas qty:** saat dibuat, qty ≤ stok baris itu dikurangi qty Barang Keluar lain yang masih Recorded di gudang yang sama; saat verifikasi dicek lagi terhadap stok saat itu (ditolak bila stok sudah tidak cukup, tidak ada yang berubah).
+- **Hapus:** hanya Recorded, `goods_issues.delete`. Barang Keluar Issued tidak bisa dihapus; barang yang kembali dicatat lewat Pengembalian.
+- **Pengembalian:** dari halaman Barang Keluar yang sudah Issued: tanggal, dikembalikan oleh (wajib, default penerima), keterangan, qty per baris. Qty ≤ qty keluar − total pengembalian sebelumnya (termasuk yang masih Recorded). Recorded → **Received** saat diverifikasi (`goods_issues.verify`): stok baris supplier yang sama bertambah. Hapus hanya selagi Recorded.
+- **Pemakaian:** terpakai = qty keluar − qty kembali yang sudah diverifikasi; barang yang tidak kembali dianggap terpakai di lokasi itu. Ditampilkan di halaman Barang Keluar dan di daftar terkait **Material Gudang** pada halaman WID, Sub Project dan Budget Parent.
+- Tidak memotong budget lagi (budget sudah terpotong saat PO).
+- **Akses default:** Head of Logistic view/create/verify/delete; Logistik view/create; keduanya mendapat menunya. Role lain bisa diberi `goods_issues.*` dari menu Role.
 
 ### 5.6 Pengeluaran Departemen
 **Tujuan:** mencatat (bukan membatasi) pengeluaran RF/PO Non Project per departemen.
@@ -797,7 +809,7 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Purchase Order | `purchase_orders.view/create/update/delete/verify/submit/approve/reject/print` (`po.verify` lama tetap berlaku sebagai `purchase_orders.verify`) |
 | Goods Receipt | `goods_receipts.view/create/update/delete/verify/print` |
 | Payment | `payment_advices.view/update/delete`; `payment_advice_details.view/update_invoice/submit/approve/reject/mark_paid`; `payment_terms.*`; `invoices.view/create/update/delete` (tagihan ke customer) |
-| Gudang | `stocks.view/adjust`; `warehouses.*` |
+| Gudang | `stocks.view/adjust`; `goods_issues.view/create/verify/delete` (Barang Keluar & Pengembalian); `warehouses.*` |
 | Kendaraan | `vehicles.view/create/update/delete` |
 | Customer | `customers.view/create/update/delete` |
 | Anggaran Departemen | `department_budgets.manage` (isi anggaran departemen sendiri) |
@@ -838,7 +850,7 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 | superadmin, admin | Semua | Semua |
 | head_project, admin_project (staff: project_manager, project_coordinator, staff_project) | Budget Parent / Sub Project / WID penuh; Budget Plan view/create; kasbon dan expense view/create; RF update; lihat PO, GR, invoice, produk, customer | WID, Sub Project, Budget Parent, Budget Plans, Kasbon, Expense, PO, Produk |
 | head_procurement (staff: procurement) | RF update/approve/reject; PO penuh; GR view/print; supplier dan payment terms penuh; produk penuh + export; stocks.view | PO, Supplier, Payment Terms, Produk dan atributnya |
-| head_logistic (staff: logistik) | Buat/hapus PR; PO view/print; GR penuh; stok view/adjust; gudang penuh; lihat supplier dan produk | PO, GR, Stok, Gudang, Produk, UOM |
+| head_logistic (staff: logistik) | Buat/hapus PR; PO view/print; GR penuh; stok view/adjust; Barang Keluar penuh (staff: view/create); gudang penuh; lihat supplier dan produk | PO, GR, Stok, Barang Keluar, Gudang, Produk, UOM |
 | general_affair | RF update; PO view/print; GR view/create/update/verify/print; products.view; kendaraan penuh | PO, GR, Produk, Kendaraan |
 | head_finance (staff: finance) | PO view/print; PA view/update/delete; semua permission termin; invoice penuh; customer penuh (staff tanpa hapus); kasbon view/approve/pay; expense view/approve; Budget Plan view; Pengeluaran Departemen; lihat GR, supplier, payment terms, budget project | PO, Invoice, Customer, PA, Kasbon, Expense, Budget Plans, Pengeluaran Departemen |
 | head_hr (staff: hrd) | Departemen, karyawan, absensi, payroll penuh | Departemen, Karyawan, Absensi, Payroll |
@@ -856,6 +868,7 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 | Purchase Request | `PR-YYYY-MM-NNNNN` | Bulanan |
 | Purchase Order | `PO-YYYY-NNNNN` | Tahunan |
 | Goods Receipt | `GR-YYYY-MM-NNNNN` (mulai 35150) | Bulanan |
+| Barang Keluar / Pengembalian | `BK-YYYY-MM-NNNNN` / `PB-YYYY-MM-NNNNN` | Bulanan |
 | Payment Advice otomatis | `PA-YYYY-MM-DD-{acak 5 digit}`; termin `SID-YYYY-MM-DD-{acak}` | — |
 | Payment Advice manual | `SI{YYYY-MM}-NNNNN`; termin `SID-{YYYY-MM}-NNNNN` | Bulanan |
 | WID | `WID-{kode sub project}-NNN` | Per sub project |
@@ -872,7 +885,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
 ### 13.2 Tabel utama
 - **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types.
-- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_budget_customers, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_department_budgets, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
+- **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_goods_issues (+items), erp_goods_returns (+items), erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_budget_customers, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_department_budgets, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
 
 ### 13.3 Perintah operasional
 | Perintah | Fungsi |
@@ -880,7 +893,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 | `php artisan master:migrate` | Pratinjau migrasi master; `--execute` (+ `--force` di production) untuk menjalankan |
 | `php artisan tenants:migrate-all --execute` | Migrasi semua database project aktif |
 | `php artisan tenant:migrate {project_id} --execute` | Migrasi satu project |
-| `php artisan erp:sync-stocks` | Bangun ulang stok dari GR Received (**mengosongkan stok dulu**) |
+| `php artisan erp:sync-stocks` | Bangun ulang stok dari GR Received lalu kurangi Barang Keluar Issued dan tambah Pengembalian Received (**mengosongkan stok dulu**) |
 | `php artisan db:seed --class="Database\Seeders\LaunchSeeder" --force` | Data acuan untuk server sungguhan, aman diulang: 9 departemen, role jabatan, dan daftar user tim Mandau (`UserRosterSeeder`). User baru diberi password awal `123456` (superadmin `password123`), email `<username>@mandau.id`, dan akses ke semua project aktif. User yang sudah ada tidak diganti password/nama/email-nya; role, jabatan dan departemennya disamakan dengan daftar. Akun demo lama (budi, siti, procurement, ceo, Chenthia_Budiharto, admin_project, ga_budi) dinonaktifkan, tidak dihapus; `admin` tetap aktif sebagai cadangan. Permission dan menu role divisi, role jabatan dan CEO **dikembalikan ke standar** §12.3 (`RolePermissionSeeder`) |
 | `php artisan db:seed --class="Database\Seeders\Launch\RolePermissionSeeder" --force` | Hanya menyamakan permission dan menu role divisi, role jabatan dan CEO dengan standar §12.3 |
 | `php artisan users:transfer {lama} {pengganti} --delete` | Memindahkan semua data milik satu user (dokumen yang dibuat, approval dan langkah approval, kasbon, notifikasi, data ADVEXNPJ, akses project) ke user lain di database master dan semua database project, lalu menghapus user lama. Tanpa `--execute` hanya pratinjau |
@@ -890,12 +903,12 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 | `php artisan activity-logs:prune` | Pratinjau jumlah log yang lebih tua dari 5 tahun; `--execute` menghapusnya, `--years=N` mengganti masa simpan |
 | `php artisan app:fresh --seed` | Reset total (hanya lokal, **jangan di production**) |
 | `php artisan erp:approval-kam-defaults` | Pratinjau pemasangan langkah approval **KAM Customer** di level 1 RF, PO (Project only), Kasbon dan Expense Declaration semua perusahaan; `--execute` menyimpan (lihat §8.1). Aman diulang |
-| `php artisan erp:reset-test-data` | Menghitung data testing yang akan dihapus di **semua perusahaan aktif** (tidak menghapus apa pun). Dengan `--execute` (+ pertanyaan konfirmasi; `--force` melewatinya) mengosongkan: RF, PR, PO, GR, stok, PA/SID, invoice (+ rincian, pembayaran), Budget Parent, jatah customer, Sub Project, WID, Annual/Monthly Plan, Budget Plan Detail, kasbon, expense declaration, ADVEXNPJ, putaran approval, **customer, kendaraan**, notifikasi dan log aktivitas per perusahaan; di master: notifikasi, log aktivitas, pengajuan akun. Nomor urut mulai lagi dari 1. **Tetap:** user, role & permission, akses perusahaan, perusahaan, karyawan, departemen, jenis biaya, setting, approval config, supplier, produk (+ family/type/brand/model/UOM/mata uang), gudang, payment terms. File upload lama tidak dihapus. **Backup database dulu.** |
+| `php artisan erp:reset-test-data` | Menghitung data testing yang akan dihapus di **semua perusahaan aktif** (tidak menghapus apa pun). Dengan `--execute` (+ pertanyaan konfirmasi; `--force` melewatinya) mengosongkan: RF, PR, PO, GR, stok, Barang Keluar + Pengembalian, PA/SID, invoice (+ rincian, pembayaran), Budget Parent, jatah customer, Sub Project, WID, Annual/Monthly Plan, Budget Plan Detail, kasbon, expense declaration, ADVEXNPJ, putaran approval, **customer, kendaraan**, notifikasi dan log aktivitas per perusahaan; di master: notifikasi, log aktivitas, pengajuan akun. Nomor urut mulai lagi dari 1. **Tetap:** user, role & permission, akses perusahaan, perusahaan, karyawan, departemen, jenis biaya, setting, approval config, supplier, produk (+ family/type/brand/model/UOM/mata uang), gudang, payment terms. File upload lama tidak dihapus. **Backup database dulu.** |
 
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-08: **488 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-08: **493 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -916,6 +929,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-08 | 1.27 | **Barang Keluar & Pengembalian** (§5.5.1): kirim barang dari gudang ke WID di lokasi tertentu (lokasi teks bebas, penerima wajib), Recorded → Issued (verifikasi mengurangi stok baris supplier), sisa dikembalikan lewat Pengembalian (Recorded → Received menambah stok baris yang sama); pemakaian = keluar − kembali, tampil di Barang Keluar dan tab **Material Gudang** di WID/Sub Project/Budget Parent. Permission `goods_issues.*` (Head of Logistic penuh, Logistik view/create, lewat migrasi master). `erp:sync-stocks` memutar ulang dokumen ini, `erp:reset-test-data` ikut mengosongkannya. |
 | 2026-12-08 | 1.26 | **Stok:** field baru **Min. Stok** di master Produk; status *Low Stock* di halaman stok kini mengikuti Min. Stok (dicek per baris supplier) menggantikan batas tetap 10; produk tanpa minimum hanya *In Stock* / *Out of Stock*. Filter gudang di halaman stok kini menampilkan kode gudang (sebelumnya kurung kosong). Migrasi tenant `min_stock` di `erp_products`. |
 | 2026-12-07 | 1.25 | **Isian di seluruh aplikasi:** nominal tampil sebagai Rupiah saat diketik (`Rp 1.250.000`) tapi terkirim sebagai angka biasa; isian angka lain hanya menerima digit; dropdown 8+ pilihan punya kotak cari (Select2, tema Bootstrap 5, termasuk di modal). Script global `public/js/erp-inputs.js`. Semua nominal IDR untuk sekarang. |
 | 2026-12-07 | 1.24 | Tabel di tab halaman budget (Budget Parent, Sub Project, WID, Pengeluaran Departemen) kini berhalaman: kotak cari, 10/25/50 baris per halaman, Previous / Next, header tabel menempel. |
@@ -1002,7 +1016,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Field RF `rf_type`, pilihan status superadmin dan tab Approval di form RF dikirim tapi diabaikan.
 - Nomor Payment Advice otomatis memakai angka acak.
 - Tabel `erp_budget_ledgers` tidak dipakai.
-- Belum ada retur barang atau penyesuaian stok manual (GR Received tidak bisa dihapus).
+- Belum ada stock opname / penyesuaian stok manual (GR Received dan Barang Keluar Issued tidak bisa dihapus) — tahap berikutnya. Belum ada retur barang ke supplier dan transfer antar gudang (ditunda).
 
 **Operasional**
 - Upload invoice/bukti bayar ada di folder publik; perlu dipindah ke penyimpanan privat.

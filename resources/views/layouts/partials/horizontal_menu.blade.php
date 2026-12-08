@@ -14,7 +14,7 @@ $dashboardRoute = 'dashboard';
 $isSuperAdmin   = $u?->hasRole('superadmin') || $u?->hasRole('admin');
 // Same grouping as the sidebar: a division menu only for that division's own work.
 $isAdminProject = $isSuperAdmin || $u?->canSeeMenu('work_items') || $u?->canSeeMenu('budget_parents') || $u?->canSeeMenu('sub_projects');
-$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses');
+$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses') || $u?->canSeeMenu('goods_issues');
 $isGA           = $isSuperAdmin || $u?->hasRole('general_affair') || ($u?->canSeeMenu('goods_receipts') && !$isLogistik) || $u?->canSeeMenu('vehicles');
 $isProcurement  = $isSuperAdmin || $u?->hasPermission('purchase_orders.create') || $u?->canSeeMenu('suppliers') || $u?->canSeeMenu('payment_terms');
 $isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers');
@@ -262,7 +262,7 @@ if ($isGA || $isLogistik) {
             {{-- Logistik & Gudang --}}
             @if($isLogistik)
             <li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.stocks.*') || request()->routeIs('erp.warehouses.*') ? 'active' : '' }}" 
+                <a class="nav-link dropdown-toggle {{ request()->routeIs('erp.stocks.*') || request()->routeIs('erp.warehouses.*') || request()->routeIs('erp.goods-issues.*') ? 'active' : '' }}" 
                    href="javascript:void(0)" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
                     <i class="bx bx-box me-1 text-info"></i> Logistik
                 </a>
@@ -279,6 +279,13 @@ if ($isGA || $isLogistik) {
                             <i class="bx bx-layer me-2"></i> Inventory Stocks
                         </a>
                     </li>
+                    @if($isSuperAdmin || $u?->canSeeMenu('goods_issues'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.goods-issues.*') ? 'active' : '' }}" href="{{ $rl('erp.goods-issues.index') }}">
+                            <i class="bx bx-export me-2"></i> Barang Keluar
+                        </a>
+                    </li>
+                    @endif
                     <li>
                         <a class="dropdown-item {{ request()->routeIs('erp.warehouses.*') ? 'active' : '' }}" href="{{ $rl('erp.warehouses.index') }}">
                             <i class="bx bx-building me-2"></i> Warehouses / Dest.

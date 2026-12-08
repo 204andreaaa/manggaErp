@@ -189,3 +189,49 @@
     </div>
   @endif
 </div>
+
+{{-- Material dari gudang (Barang Keluar yang sudah diverifikasi) --}}
+@php $fmtQty = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', '.'), '0'), ','); @endphp
+<div class="sf-card" id="rel-material" style="--sf-accent: #03c3ec">
+  <div class="sf-card-head">
+    <h6><i class="bx bx-export me-1"></i>Material Gudang</h6>
+    @if($user->hasPermission('goods_issues.create'))
+      <div class="sf-actions"><a href="{{ route('erp.goods-issues.create') }}" class="btn btn-primary btn-sm"><i class="bx bx-plus me-1"></i>Buat Barang Keluar</a></div>
+    @endif
+  </div>
+  @if($usage['materials']->isEmpty())
+    <div class="sf-empty">No records to display</div>
+  @else
+    <div class="table-responsive">
+      <table class="sf-table">
+        <thead>
+          <tr>
+            <th>Barang Keluar</th><th>Tanggal</th>@if($showWid)<th>WID</th>@endif<th>Lokasi</th><th>Barang</th>
+            <th class="text-end">Keluar</th><th class="text-end">Kembali</th><th class="text-end">Terpakai</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach($usage['materials'] as $item)
+            @php $gi = $item->goodsIssue; $uom = $item->product?->uom?->uom_name; @endphp
+            <tr>
+              <td>
+                @if($user->hasPermission('goods_issues.view'))
+                  <a class="sf-link" href="{{ route('erp.goods-issues.show', $gi) }}">{{ $gi->issue_no }}</a>
+                @else
+                  {{ $gi->issue_no }}
+                @endif
+              </td>
+              <td>{{ $gi->date?->format('d M Y') }}</td>
+              @if($showWid)<td>{{ $gi->workItem?->wid_code }}</td>@endif
+              <td>{{ $gi->location }}</td>
+              <td>{{ $item->product?->name ?? '-' }}</td>
+              <td class="text-end">{{ $fmtQty($item->qty) }} {{ $uom }}</td>
+              <td class="text-end">{{ $fmtQty($item->returned) }} {{ $uom }}</td>
+              <td class="text-end fw-semibold">{{ $fmtQty($item->qty - $item->returned) }} {{ $uom }}</td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  @endif
+</div>

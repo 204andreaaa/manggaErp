@@ -89,6 +89,9 @@ class SyncErpStocksCommand extends Command
                     }
                 }
 
+                $moves = \App\Services\GoodsIssueStock::replay();
+                $this->info("Applied {$moves} verified Barang Keluar / Pengembalian lines.");
+
                 $this->info("Successfully synced {$syncedCount} item stock records for {$project->name}.");
             } catch (\Throwable $e) {
                 $this->error("Error syncing stocks for {$project->name}: " . $e->getMessage());

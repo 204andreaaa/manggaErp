@@ -224,6 +224,17 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('stocks/datatable', [\App\Http\Controllers\Erp\ErpStockController::class, 'datatable'])->name('stocks.datatable');
         Route::get('stocks', [\App\Http\Controllers\Erp\ErpStockController::class, 'index'])->name('stocks.index');
 
+        // Barang Keluar (gudang -> WID di lokasi) dan Pengembalian
+        Route::get('goods-issues', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'index'])->name('goods-issues.index');
+        Route::get('goods-issues/create', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'create'])->name('goods-issues.create');
+        Route::post('goods-issues', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'store'])->name('goods-issues.store');
+        Route::get('goods-issues/{goodsIssue}', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'show'])->name('goods-issues.show');
+        Route::post('goods-issues/{goodsIssue}/verify', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'verify'])->name('goods-issues.verify');
+        Route::delete('goods-issues/{goodsIssue}', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'destroy'])->name('goods-issues.destroy');
+        Route::post('goods-issues/{goodsIssue}/returns', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'storeReturn'])->name('goods-returns.store');
+        Route::post('goods-returns/{goodsReturn}/verify', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'verifyReturn'])->name('goods-returns.verify');
+        Route::delete('goods-returns/{goodsReturn}', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'destroyReturn'])->name('goods-returns.destroy');
+
         // Users & Roles
         Route::get('users/export', [\App\Http\Controllers\Erp\UserController::class, 'exportExcel'])->name('users.exportExcel');
         Route::get('users/export-seeder', [\App\Http\Controllers\Erp\UserController::class, 'exportSeeder'])->name('users.export.seeder');
