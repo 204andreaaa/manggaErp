@@ -7,8 +7,8 @@ use App\Models\Erp\ErpStock;
 use App\Models\Erp\ErpSupplier;
 
 /**
- * Stock page status: Low Stock follows the product's own minimum, counted over all
- * suppliers in the same warehouse. No minimum = only In Stock / Out of Stock.
+ * Stock page status: Low Stock follows the product's own minimum, checked per supplier
+ * row so it shows which supplier runs low. No minimum = only In Stock / Out of Stock.
  */
 class StockLevelTest extends PurchaseOrderTestCase
 {
@@ -30,7 +30,7 @@ class StockLevelTest extends PurchaseOrderTestCase
         ]);
     }
 
-    public function test_low_stock_follows_the_product_minimum_over_all_suppliers_in_the_warehouse(): void
+    public function test_low_stock_follows_the_product_minimum_per_supplier_row(): void
     {
         $this->actingInProject($this->makeUser('superadmin'));
 
@@ -38,7 +38,7 @@ class StockLevelTest extends PurchaseOrderTestCase
         $cable->update(['min_stock' => 5]);
         $other = ErpSupplier::create(['supplier_code' => 'SUP-B', 'name' => 'PT Supplier B']);
         $this->stock($cable, 2);
-        $this->stock($cable, 2, $other);
+        $this->stock($cable, 8, $other);
 
         $noMin = $this->makeProduct('PRD-BOLT', 'Baut');
         $this->stock($noMin, 1);
@@ -48,13 +48,14 @@ class StockLevelTest extends PurchaseOrderTestCase
         $this->stock($empty, 0);
 
         $s = $this->stockStatus();
-        // 2 + 2 = 4 in the warehouse, minimum 5
+        // minimum 5: supplier A has 2 (low), supplier B has 8 (fine)
         $this->assertStringContainsString('Low Stock', $s['PRD-CABLE|PT Supplier Test']);
+        $this->assertStringContainsString('In Stock', $s['PRD-CABLE|PT Supplier B']);
         $this->assertStringContainsString('Min: 5,00', $s['PRD-CABLE|PT Supplier B']);
         $this->assertStringContainsString('In Stock', $s['PRD-BOLT|PT Supplier Test'], '1 unit is not "low" without a minimum');
         $this->assertStringContainsString('Out of Stock', $s['PRD-PIPE|PT Supplier Test']);
 
-        ErpStock::where('erp_product_id', $cable->id)->where('erp_supplier_id', $other->id)->update(['qty_on_hand' => 4]);
+        ErpStock::where('erp_product_id', $cable->id)->where('erp_supplier_id', $this->supplier->id)->update(['qty_on_hand' => 6]);
         $this->assertStringContainsString('In Stock', $this->stockStatus()['PRD-CABLE|PT Supplier Test']);
 
         // the warehouse filter shows its code

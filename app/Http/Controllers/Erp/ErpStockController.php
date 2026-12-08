@@ -63,18 +63,9 @@ class ErpStockController extends Controller
             $recordsTotal    = ErpStock::count();
             $recordsFiltered = (clone $query)->count();
 
-            $page = $query->orderBy('qty_on_hand', 'desc')->skip($start)->take($length)->get();
-
-            // the minimum is per product, so compare it with the product's total in that
-            // warehouse (stock rows are split per supplier)
-            $totals = $page->isEmpty() ? collect() : ErpStock::query()
-                ->whereIn('erp_product_id', $page->pluck('erp_product_id')->unique())
-                ->whereIn('erp_warehouse_id', $page->pluck('erp_warehouse_id')->unique())
-                ->selectRaw('erp_product_id, erp_warehouse_id, SUM(qty_on_hand) as total')
-                ->groupBy('erp_product_id', 'erp_warehouse_id')->get()
-                ->mapWithKeys(fn ($t) => [$t->erp_product_id.'-'.$t->erp_warehouse_id => (float) $t->total]);
-
-            $rows = $page->map(function ($s, $i) use ($start, $totals) {
+            $rows = $query->orderBy('qty_on_hand', 'desc')
+                ->skip($start)->take($length)->get()
+                ->map(function ($s, $i) use ($start) {
                     $p = $s->erpProduct;
                     $wh = $s->warehouse;
                     $supplier = $s->supplier;
@@ -83,7 +74,8 @@ class ErpStockController extends Controller
                         ? '<span class="badge bg-label-primary"><i class="bx bx-package me-1"></i>Fisik</span>'
                         : '<span class="badge bg-label-warning"><i class="bx bx-wrench me-1"></i>Non-Fisik / Jasa</span>';
 
-                    $total = $totals[$s->erp_product_id.'-'.$s->erp_warehouse_id] ?? (float) $s->qty_on_hand;
+                    // each supplier row is checked on its own, so it shows which supplier runs low
+                    $total = (float) $s->qty_on_hand;
                     $min = $p?->min_stock;
                     $stockBadge = $total <= 0
                         ? '<span class="badge bg-label-danger fw-bold">Out of Stock</span>'
