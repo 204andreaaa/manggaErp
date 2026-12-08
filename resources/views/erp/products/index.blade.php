@@ -255,6 +255,12 @@
             </div>
 
             <div class="mb-3">
+              <label class="form-label fw-semibold small text-uppercase text-muted">Min. Stok</label>
+              <input type="number" name="min_stock" class="form-control" min="0" step="0.01" placeholder="Kosongkan bila tidak ada batas">
+              <div class="form-text">Stok di satu gudang &le; angka ini tampil <b>Low Stock</b>. Dalam UOM produk.</div>
+            </div>
+
+            <div class="mb-3">
               <label class="form-label fw-semibold small text-uppercase text-muted">UOM (Unit of Measure) <span class="text-danger">*</span></label>
               <select name="uom_id" class="form-select" required>
                 <option value="">-- Select UOM --</option>
@@ -424,6 +430,12 @@
                 <option value="1">📦 Fisik (Track Inventory Stock)</option>
                 <option value="0">🔧 Non-Fisik / Jasa / Biaya (No Inventory)</option>
               </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label fw-semibold small text-uppercase text-muted">Min. Stok</label>
+              <input type="number" name="min_stock" id="edit_min_stock" class="form-control" min="0" step="0.01" placeholder="Kosongkan bila tidak ada batas">
+              <div class="form-text">Stok di satu gudang &le; angka ini tampil <b>Low Stock</b>. Dalam UOM produk.</div>
             </div>
 
             <div class="mb-3">
@@ -933,7 +945,7 @@ $(function () {
     };
 
     // ---- EDIT open ----
-    window.openEdit = function (id, code, partNum, name, desc, uomId, buyingPrice, familyId, typeId, brandId, modelId, currencyId, isActive, isPhysical, imageUrl) {
+    window.openEdit = function (id, code, partNum, name, desc, uomId, buyingPrice, familyId, typeId, brandId, modelId, currencyId, isActive, isPhysical, imageUrl, minStock) {
         $('#edit_id').val(id);
         $('#edit_product_code').val(code);
         $('#edit_part_number').val(partNum);
@@ -948,6 +960,7 @@ $(function () {
         $('#edit_currency_id').val(currencyId || '');
         $('#edit_is_active').prop('checked', parseInt(isActive, 10) === 1);
         $('#edit_is_physical').val(isPhysical !== undefined ? isPhysical : 1);
+        $('#edit_min_stock').val(minStock === null || minStock === undefined ? '' : minStock);
         
         // Reset file input & dropzone
         $('#formEdit input[type="file"]').val('');

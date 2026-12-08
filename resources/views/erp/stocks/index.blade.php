@@ -26,7 +26,7 @@
           <select id="filterWarehouse" class="form-select">
             <option value="">All Warehouses</option>
             @foreach($warehouses as $wh)
-              <option value="{{ $wh->id }}">{{ $wh->name }} ({{ $wh->code }})</option>
+              <option value="{{ $wh->id }}">{{ $wh->name }}{{ $wh->warehouse_code ? ' ('.$wh->warehouse_code.')' : '' }}</option>
             @endforeach
           </select>
         </div>

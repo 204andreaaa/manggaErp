@@ -20,6 +20,7 @@ class ErpProduct extends Model
         'uom_id',
         'buying_price',
         'is_physical',
+        'min_stock',
         'product_family_id',
         'product_type_id',
         'brand_id',
@@ -31,6 +32,7 @@ class ErpProduct extends Model
     protected $casts = [
         'buying_price' => 'integer',
         'is_physical' => 'boolean',
+        'min_stock' => 'float',
         'is_active' => 'boolean'
     ];
 

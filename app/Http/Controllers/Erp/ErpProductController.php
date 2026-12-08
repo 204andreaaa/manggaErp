@@ -92,7 +92,7 @@ class ErpProductController extends Controller
 
                 $editBtn = auth()->user()->hasPermission('products.update')
                     ? sprintf(
-                        '<button class="action-btn-custom action-btn-edit me-1" title="Edit" onclick="openEdit(%d,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%d,%d,%s)"><i class="bx bx-edit-alt"></i></button>',
+                        '<button class="action-btn-custom action-btn-edit me-1" title="Edit" onclick="openEdit(%d,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%d,%d,%s,%s)"><i class="bx bx-edit-alt"></i></button>',
                         $p->id,
                         js_attr($p->product_code),
                         js_attr($p->part_number ?? ''),
@@ -107,7 +107,8 @@ class ErpProductController extends Controller
                         $p->currency_id ?? 'null',
                         $p->is_active ? 1 : 0,
                         $p->is_physical ? 1 : 0,
-                        js_attr($imageUrl)
+                        js_attr($imageUrl),
+                        $p->min_stock === null ? 'null' : js_attr((string) $p->min_stock)
                     )
                     : '';
 
@@ -225,6 +226,7 @@ class ErpProductController extends Controller
             'product_model_id'  => ['nullable', 'exists:product_models,id'],
             'currency_id'       => ['nullable', 'exists:currencies,id'],
             'is_physical'       => ['nullable', 'boolean'],
+            'min_stock'         => ['nullable', 'numeric', 'min:0'],
             'is_active'         => ['nullable', 'boolean'],
         ]);
 
@@ -278,6 +280,7 @@ class ErpProductController extends Controller
             'product_model_id'  => ['nullable', 'exists:product_models,id'],
             'currency_id'       => ['nullable', 'exists:currencies,id'],
             'is_physical'       => ['nullable', 'boolean'],
+            'min_stock'         => ['nullable', 'numeric', 'min:0'],
             'is_active'         => ['nullable', 'boolean'],
         ]);
 

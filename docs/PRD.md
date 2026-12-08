@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.25 |
+| **Versi PRD** | 1.26 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -308,7 +308,10 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 ### 5.5 Stok
 - Stok disimpan per **produk + gudang + supplier**.
-- Halaman stok: filter gudang dan jenis (Fisik / Jasa / semua), kolom kode, nama, part no, jenis, gudang, supplier, qty + UOM, status stok (*In Stock* > 10, *Low Stock* > 0, *Out of Stock*).
+- Halaman stok: filter gudang (nama + kode gudang) dan jenis (Fisik / Jasa / semua), kolom kode, nama, part no, jenis, gudang, supplier, qty + UOM produk, status stok.
+- **Status stok** memakai **Min. Stok** dari master Produk dan menghitung total produk itu di gudang yang sama (semua supplier dijumlah): *Out of Stock* bila total ≤ 0, *Low Stock* bila total ≤ Min. Stok, selain itu *In Stock*. Produk tanpa Min. Stok hanya bisa *In Stock* / *Out of Stock*. Angka minimum ditampilkan di bawah status.
+- UOM yang tampil adalah UOM di master Produk (bukan UOM PO); mengganti UOM produk tidak mengonversi qty yang sudah ada.
+- Penerimaan bertahap: setiap GR punya status sendiri; stok bertambah per GR saat GR itu diverifikasi. GR yang masih Recorded sudah mengurangi sisa qty PO tetapi belum menambah stok.
 - Stok hanya bertambah dari GR Received dan dibangun ulang oleh perintah `erp:sync-stocks`. **Belum ada penyesuaian manual atau retur.**
 
 ### 5.6 Pengeluaran Departemen
@@ -698,7 +701,7 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 
 | Master | Field utama | Aturan |
 |---|---|---|
-| Produk | Kode (otomatis `EPRD-001` bila kosong), part number, nama, gambar (maks 3 MB), deskripsi, UOM, family, type, brand, model, mata uang, harga beli, fisik/jasa, aktif | Kode unik di antara produk aktif; hapus = soft delete. Ada riwayat harga dari PO Approved (grafik, min/max, tren) dan export CSV |
+| Produk | Kode (otomatis `EPRD-001` bila kosong), part number, nama, gambar (maks 3 MB), deskripsi, UOM, family, type, brand, model, mata uang, harga beli, fisik/jasa, **Min. Stok** (opsional, ≥ 0, dalam UOM produk; dipakai status *Low Stock* di halaman stok), aktif | Kode unik di antara produk aktif; hapus = soft delete. Ada riwayat harga dari PO Approved (grafik, min/max, tren) dan export CSV |
 | Product Family / Type / Brand / Model | Nama (unik), deskripsi | Hapus permanen; produk terkait menjadi kosong. Izin ikut `products.*` |
 | UOM | Nama (unik), deskripsi | Sama |
 | Mata uang | Kode (unik), nama, simbol | Sama |
@@ -892,7 +895,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-07: **486 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-08: **488 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -913,6 +916,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-08 | 1.26 | **Stok:** field baru **Min. Stok** di master Produk; status *Low Stock* di halaman stok kini mengikuti Min. Stok (total produk per gudang, semua supplier) menggantikan batas tetap 10; produk tanpa minimum hanya *In Stock* / *Out of Stock*. Filter gudang di halaman stok kini menampilkan kode gudang (sebelumnya kurung kosong). Migrasi tenant `min_stock` di `erp_products`. |
 | 2026-12-07 | 1.25 | **Isian di seluruh aplikasi:** nominal tampil sebagai Rupiah saat diketik (`Rp 1.250.000`) tapi terkirim sebagai angka biasa; isian angka lain hanya menerima digit; dropdown 8+ pilihan punya kotak cari (Select2, tema Bootstrap 5, termasuk di modal). Script global `public/js/erp-inputs.js`. Semua nominal IDR untuk sekarang. |
 | 2026-12-07 | 1.24 | Tabel di tab halaman budget (Budget Parent, Sub Project, WID, Pengeluaran Departemen) kini berhalaman: kotak cari, 10/25/50 baris per halaman, Previous / Next, header tabel menempel. |
 | 2026-12-07 | 1.23 | **Tampilan halaman budget diganti** dari gaya Salesforce ke gaya dashboard: header berwarna, kartu angka + bar pemakaian di Budget Parent, Sub Project, WID dan Pengeluaran Departemen; info dalam grid; daftar terkait jadi tab (bukan daftar panjang dengan baris lompatan); tabel dan kartu mengikuti tema gelap/terang. Label "Account" diganti "Budget Parent". Tanpa perubahan data atau aturan. |
