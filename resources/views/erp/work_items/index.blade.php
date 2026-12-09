@@ -88,7 +88,7 @@
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Work Item Name <span class="text-danger">*</span></label>
-          <input name="name" class="form-control" required placeholder="e.g. Instalasi Kabel & Perangkat">
+          <input name="name" class="form-control" required placeholder="Area, e.g. Sumatra, Jabodetabek">
         </div>
         <div class="mb-3">
           <div class="d-flex justify-content-between align-items-center mb-1">
@@ -98,6 +98,7 @@
             </button>
           </div>
           <input type="number" name="allocated_budget" id="create_allocated_budget" class="form-control" required min="0.01" step="0.01" placeholder="e.g. 50000000">
+          <div class="invalid-feedback" id="create_budget_error"></div>
         </div>
       </div>
       <div class="modal-footer border-top">
@@ -142,7 +143,7 @@
         </div>
         <div class="mb-3">
           <label class="form-label fw-semibold">Work Item Name <span class="text-danger">*</span></label>
-          <input name="name" id="edit_name" class="form-control" required>
+          <input name="name" id="edit_name" class="form-control" required placeholder="Area, e.g. Sumatra, Jabodetabek">
         </div>
         <div class="mb-3">
           <div class="d-flex justify-content-between align-items-center mb-1">
@@ -152,6 +153,7 @@
             </button>
           </div>
           <input type="number" name="allocated_budget" id="edit_allocated_budget" class="form-control" required min="0.01" step="0.01">
+          <div class="invalid-feedback" id="edit_budget_error"></div>
         </div>
       </div>
       <div class="modal-footer border-top">
@@ -195,30 +197,66 @@ $(function () {
     const toast = (msg, icon='success') =>
         Swal.fire({ icon, title: msg, timer: 2000, showConfirmButton: false, toast: true, position: 'top-end' });
 
-    function updateBudgetHint(selectEl, hintContainer, hintTextEl, maxBtn) {
-        const opt = $(selectEl).find('option:selected');
-        const available = parseFloat(opt.data('available') || 0);
-        const parentName = opt.data('parent') || '';
+    const rupiah = v => 'Rp ' + new Intl.NumberFormat('id-ID').format(v);
 
-        if (opt.val() && parentName) {
-            const formatted = 'Rp ' + new Intl.NumberFormat('id-ID').format(available);
-            hintTextEl.html(`Pagu Induk: <strong>${parentName}</strong><br>Sisa Anggaran Tersedia: <strong class="text-success">${formatted}</strong>`);
-            hintContainer.removeClass('d-none');
-            if (maxBtn) {
-                maxBtn.removeClass('d-none').data('available', available);
-            }
+    // The WID being edited: its own allocation counts as available again when it stays in the same Sub Project.
+    let editing = { subProjectId: null, allocated: 0 };
+
+    const FORMS = {
+        create: { select: '#create_sub_project_id', input: '#create_allocated_budget', error: '#create_budget_error',
+                  hint: '#create_budget_hint', hintText: '#create_budget_hint_text', maxBtn: '#btnMaxBudgetCreate', save: '#btnCreate' },
+        edit:   { select: '#edit_sub_project_id', input: '#edit_allocated_budget', error: '#edit_budget_error',
+                  hint: '#edit_budget_hint', hintText: '#edit_budget_hint_text', maxBtn: '#btnMaxBudgetEdit', save: '#btnEdit' },
+    };
+
+    function availableFor(mode) {
+        const opt = $(FORMS[mode].select).find('option:selected');
+        if (!opt.val()) return null;
+        let available = parseFloat(opt.data('available') || 0);
+        if (mode === 'edit' && String(opt.val()) === String(editing.subProjectId)) {
+            available += editing.allocated;
+        }
+        return Math.round(available * 100) / 100;
+    }
+
+    // Shows the jatah left; refuses (Save disabled) when it is used up or the amount goes over it.
+    function checkBudget(mode) {
+        const f = FORMS[mode];
+        const opt = $(f.select).find('option:selected');
+        const available = availableFor(mode);
+        const hint = $(f.hint), input = $(f.input), save = $(f.save);
+        let blocked = false, message = '';
+
+        if (available === null) {
+            hint.addClass('d-none');
+            $(f.maxBtn).addClass('d-none');
         } else {
-            hintContainer.addClass('d-none');
-            if (maxBtn) {
-                maxBtn.addClass('d-none');
+            const parentName = opt.data('parent') || '-';
+            const empty = available <= 0;
+            $(f.hintText).html(`Pagu Induk: <strong>${parentName}</strong><br>Sisa Anggaran Tersedia: <strong class="${empty ? 'text-danger' : 'text-success'}">${rupiah(available)}</strong>`
+                + (empty ? '<br><strong>Jatah sudah habis.</strong> WID baru tidak bisa disimpan. Naikkan jatah di Budget Parent / Budget Customer atau kurangi alokasi WID lain dulu.' : ''));
+            hint.removeClass('d-none alert-info alert-danger').addClass(empty ? 'alert-danger' : 'alert-info');
+            $(f.maxBtn).toggleClass('d-none', empty).data('available', available);
+
+            const amount = parseFloat(input.val() || 0);
+            if (empty) {
+                blocked = true;
+            } else if (amount > available + 0.005) {
+                blocked = true;
+                message = `Melebihi sisa jatah. Maksimal ${rupiah(available)}.`;
             }
         }
+
+        input.toggleClass('is-invalid', message !== '');
+        $(f.error).text(message);
+        save.prop('disabled', blocked);
+        return !blocked;
     }
 
     $('#create_sub_project_id').on('change', function() {
         const spId = $(this).val();
-        updateBudgetHint(this, $('#create_budget_hint'), $('#create_budget_hint_text'), $('#btnMaxBudgetCreate'));
-        
+        checkBudget('create');
+
         if (spId) {
             fetch("{{ route('erp.work-items.next-code') }}?sub_project_id=" + spId)
                 .then(r => r.json())
@@ -233,30 +271,12 @@ $(function () {
     });
 
     $('#edit_sub_project_id').on('change', function() {
-        updateBudgetHint(this, $('#edit_budget_hint'), $('#edit_budget_hint_text'), $('#btnMaxBudgetEdit'));
+        checkBudget('edit');
     });
 
-    // Auto-Cap Logic if input exceeds available budget
-    function handleBudgetAutoCap(inputEl, selectEl) {
-        const opt = $(selectEl).find('option:selected');
-        const available = parseFloat(opt.data('available') || 0);
-        if (!opt.val() || available <= 0) return;
-
-        const currentVal = parseFloat($(inputEl).val() || 0);
-        if (currentVal > available) {
-            $(inputEl).val(available);
-            const formatted = 'Rp ' + new Intl.NumberFormat('id-ID').format(available);
-            toast('Nominal disesuaikan otomatis ke batas maksimal sisa pagu (' + formatted + ')', 'warning');
-        }
-    }
-
-    $('#create_allocated_budget').on('input change blur', function() {
-        handleBudgetAutoCap(this, $('#create_sub_project_id'));
-    });
-
-    $('#edit_allocated_budget').on('input change blur', function() {
-        handleBudgetAutoCap(this, $('#edit_sub_project_id'));
-    });
+    // No silent capping: an amount over the jatah is shown as an error and Save stays disabled.
+    $('#create_allocated_budget').on('input change blur', function() { checkBudget('create'); });
+    $('#edit_allocated_budget').on('input change blur', function() { checkBudget('edit'); });
 
     // Max Budget Shortcut Buttons
     $('#btnMaxBudgetCreate').on('click', function() {
@@ -271,6 +291,7 @@ $(function () {
 
     $('#formCreate').on('submit', async function (e) {
         e.preventDefault();
+        if (!checkBudget('create')) return;
         const btn = $('#btnCreate');
         btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Saving...');
         try {
@@ -279,7 +300,9 @@ $(function () {
             if (!res.ok) throw new Error(json.message || Object.values(json.errors||{}).flat().join('\n'));
             bootstrap.Modal.getInstance($('#modalCreate')[0]).hide();
             this.reset();
-            $('#create_budget_hint').addClass('d-none');
+            $('#create_sub_project_id').val('').trigger('change');
+            // the jatah numbers on the page are now out of date
+            setTimeout(() => location.reload(), 800);
             DT.ajax.reload(null, false);
             toast('Work Item created successfully!');
         } catch (err) {
@@ -290,22 +313,25 @@ $(function () {
                 confirmButtonColor: '#696cff'
             });
         } finally {
-            btn.prop('disabled', false).html('<i class="bx bx-save me-1"></i>Save');
+            btn.html('<i class="bx bx-save me-1"></i>Save');
+            checkBudget('create');
         }
     });
 
     window.openEdit = function (id, sub_project_id, wid_code, name, allocated_budget) {
+        editing = { subProjectId: sub_project_id, allocated: parseFloat(allocated_budget || 0) };
         $('#edit_id').val(id);
+        $('#edit_allocated_budget').val(allocated_budget);
         $('#edit_sub_project_id').val(sub_project_id).trigger('change');
         $('#edit_wid_code').val(wid_code);
         $('#edit_name').val(name);
-        $('#edit_allocated_budget').val(allocated_budget);
         $('#formEdit').attr('action', "{{ route('erp.work-items.update', ':id') }}".replace(':id', id));
         new bootstrap.Modal($('#modalEdit')[0]).show();
     };
 
     $('#formEdit').on('submit', async function (e) {
         e.preventDefault();
+        if (!checkBudget('edit')) return;
         const btn = $('#btnEdit');
         btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span>Saving...');
         try {
@@ -313,8 +339,9 @@ $(function () {
             const json = await res.json();
             if (!res.ok) throw new Error(json.message || Object.values(json.errors||{}).flat().join('\n'));
             bootstrap.Modal.getInstance($('#modalEdit')[0]).hide();
-            DT.ajax.reload(null, false);
             toast('Work Item updated successfully!');
+            // the jatah numbers on the page are now out of date
+            setTimeout(() => location.reload(), 800);
         } catch (err) {
             Swal.fire({
                 icon: 'error',
@@ -323,7 +350,8 @@ $(function () {
                 confirmButtonColor: '#696cff'
             });
         } finally {
-            btn.prop('disabled', false).html('<i class="bx bx-save me-1"></i>Update');
+            btn.html('<i class="bx bx-save me-1"></i>Update');
+            checkBudget('edit');
         }
     });
 

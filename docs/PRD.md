@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.27 |
+| **Versi PRD** | 1.28 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -497,7 +497,8 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Sub Project lama tanpa customer tetap jalan dan WID-nya langsung mengambil dari Budget Parent sampai diedit (saat diedit wajib memilih Budget Customer).
 
 ### 7.4 Work Item (WID)
-- Field: Sub Project, kode WID (otomatis bila kosong: `WID-{kode sub project tanpa SP-}-001`), nama, alokasi (> 0).
+- Field: Sub Project, kode WID (otomatis bila kosong: `WID-{kode sub project tanpa SP-}-001`), nama (diisi **area**, mis. Sumatra, Jabodetabek), alokasi (> 0).
+- **Form WID:** setelah Sub Project dipilih tampil sisa jatahnya (saat edit, alokasi WID itu sendiri ikut dihitung tersedia). Jatah **habis (Rp 0)** → info merah dan tombol Save mati. Nominal **melebihi sisa jatah** → pesan "Melebihi sisa jatah. Maksimal Rp …" dan Save mati; nominal **tidak lagi dipotong otomatis** ke sisa jatah. Tombol "Gunakan Sisa Maksimal" tetap ada. Server tetap menolak alokasi di atas jatah.
 - **Batas pagu:** Σ alokasi WID di satu jatah customer ≤ jatah itu (pesan *"Alokasi Anggaran Melebihi Batas Pagu!"* dengan total, sudah teralokasi dan sisa jatah). Sub Project lama tanpa customer: dibatasi sisa Budget Parent. Hapus WID → alokasinya kembali ke jatah customer.
 - Alokasi tidak boleh diturunkan di bawah yang sudah terpakai.
 - **Hapus WID ditolak** bila sudah dipakai Annual Plan, Kasbon, Expense Declaration atau RF.
@@ -505,7 +506,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 
 ### 7.5 Annual Budget Plan
 - Halaman detail menampilkan Customer dan Owner (KAM) dari customer code project WID-nya.
-- Field: WID, tahun, area, jenis pekerjaan, sub jenis, mata uang, nominal budget.
+- Field: WID, tahun, **area** dan **jenis pekerjaan (Work Type)** (dipilih dari master Area & Work Type, [§10.3](#103-area--work-type); hanya yang aktif, plan lama boleh mempertahankan nilainya walau sudah dinonaktifkan), sub jenis (teks bebas), mata uang, nominal budget.
 - Kode: `{tahun}-{NNNN}`.
 - Kombinasi WID + tahun + area + jenis + sub jenis harus unik.
 - Nominal ≤ sisa WID; tidak boleh diturunkan di bawah Σ Monthly Plan.
@@ -709,7 +710,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 ---
 
 ## 10. Master Data
-Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#101-jenis-biaya)) satu daftar untuk semua perusahaan.
+Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#101-jenis-biaya)) dan Area & Work Type ([§10.3](#103-area--work-type)) satu daftar untuk semua perusahaan.
 
 | Master | Field utama | Aturan |
 |---|---|---|
@@ -741,6 +742,14 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - Daftar default menampilkan customer **Aktif**; filter status (Aktif / Nonaktif / Semua) dan pencarian kode, nama, NPWP, nama kontak.
 - **Hapus hanya bila belum dipakai** (punya jatah di Budget Parent mana pun, atau dipakai Invoice, termasuk yang sudah dihapus). Yang sudah dipakai cukup **dinonaktifkan**: tidak muncul di pilihan baru, data lama tetap.
 - KAM hanya ada di Customer (kolom KAM Budget Parent dihapus).
+
+### 10.3 Area & Work Type
+**Tujuan:** pilihan Area dan Work Type yang seragam di Annual Budget Plan (sebelumnya diketik bebas, jadi "ITC" dan "itc" terhitung beda).
+- **Satu daftar untuk semua perusahaan** (tabel master `budget_lookups`, kolom `kind` = area / work_type). Menu Master Data → **Area & Work Type** (tab Area dan Work Type), **hanya superadmin**.
+- **Field:** nama (unik per daftar), status Aktif / Nonaktif.
+- **Isi awal:** Work Type CME, FO, ITC; ditambah semua Area dan Work Type yang sudah pernah diketik di Annual Budget Plan tiap perusahaan (migrasi tenant), jadi plan lama tetap cocok.
+- Plan (dan baris RF yang menunjuk plan) menyimpan **nama**, jadi nilai yang **sudah dipakai** di perusahaan mana pun tidak bisa diganti namanya dan tidak bisa dihapus, cukup **dinonaktifkan** (tidak muncul di plan baru, data lama tetap). Bila database perusahaan tidak bisa dicek, ganti nama/hapus ditolak.
+- Kasbon, Expense Declaration dan RF tidak berubah: pilihan area/jenisnya tetap dari Annual Budget Plan WID-nya.
 
 ---
 
@@ -884,7 +893,7 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 
 ### 13.2 Tabel utama
-- **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types.
+- **Master:** users, roles, role_user, projects, project_user, companies, departments, employees, notifications, custom_reports, activity_logs, app_settings, expense_types, budget_lookups.
 - **Tenant:** request_forms, request_form_items, erp_notes_attachments, erp_purchase_requests (+items), erp_purchase_orders (+items), erp_goods_receipts (+items), erp_stocks, erp_goods_issues (+items), erp_goods_returns (+items), erp_payment_advices, erp_payment_advice_details, erp_payment_terms, erp_approvals, erp_approval_configs, erp_budget_parents, erp_budget_customers, erp_sub_projects, erp_work_items, erp_annual_budget_plans, erp_monthly_budget_plans, erp_budget_plan_details, erp_advance_requests, erp_expense_declarations, erp_employee_advances, erp_invoices, erp_invoice_details, erp_invoice_payments, erp_customers, erp_department_budgets, erp_vehicles, erp_products, product_families, product_types, brands, product_models, uoms, currencies, erp_suppliers (+contacts, attachments), erp_warehouses.
 
 ### 13.3 Perintah operasional
@@ -908,7 +917,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-08: **493 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-09: **497 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -929,6 +938,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-09 | 1.28 | **Master Area & Work Type** (§10.3, tabel master `budget_lookups`, superadmin): Area dan Work Type di Annual Budget Plan dipilih dari dropdown (sebelumnya teks bebas); isi awal Work Type CME/FO/ITC + nilai yang sudah dipakai tiap perusahaan; nilai terpakai hanya bisa dinonaktifkan. **Form WID** (§7.4): placeholder nama = area (Sumatra, Jabodetabek); jatah habis → info + Save mati; nominal di atas sisa jatah → pesan dan Save mati, tidak lagi dipotong otomatis ke sisa jatah; saat edit alokasi WID itu sendiri ikut dihitung. |
 | 2026-12-08 | 1.27 | **Barang Keluar & Pengembalian** (§5.5.1): kirim barang dari gudang ke WID di lokasi tertentu (lokasi teks bebas, penerima wajib), Recorded → Issued (verifikasi mengurangi stok baris supplier), sisa dikembalikan lewat Pengembalian (Recorded → Received menambah stok baris yang sama); pemakaian = keluar − kembali, tampil di Barang Keluar dan tab **Material Gudang** di WID/Sub Project/Budget Parent. Permission `goods_issues.*` (Head of Logistic penuh, Logistik view/create, lewat migrasi master). `erp:sync-stocks` memutar ulang dokumen ini, `erp:reset-test-data` ikut mengosongkannya. |
 | 2026-12-08 | 1.26 | **Stok:** field baru **Min. Stok** di master Produk; status *Low Stock* di halaman stok kini mengikuti Min. Stok (dicek per baris supplier) menggantikan batas tetap 10; produk tanpa minimum hanya *In Stock* / *Out of Stock*. Filter gudang di halaman stok kini menampilkan kode gudang (sebelumnya kurung kosong). Migrasi tenant `min_stock` di `erp_products`. |
 | 2026-12-07 | 1.25 | **Isian di seluruh aplikasi:** nominal tampil sebagai Rupiah saat diketik (`Rp 1.250.000`) tapi terkirim sebagai angka biasa; isian angka lain hanya menerima digit; dropdown 8+ pilihan punya kotak cari (Select2, tema Bootstrap 5, termasuk di modal). Script global `public/js/erp-inputs.js`. Semua nominal IDR untuk sekarang. |

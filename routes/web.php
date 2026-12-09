@@ -257,6 +257,8 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         // Master Jenis Biaya (one list for every company), superadmin only
         Route::resource('expense-types', \App\Http\Controllers\Erp\ExpenseTypeController::class)->only(['index', 'store', 'update', 'destroy']);
+        // Master Area & Work Type of the Annual Budget Plan (one list for every company), superadmin only
+        Route::resource('budget-lookups', \App\Http\Controllers\Erp\BudgetLookupController::class)->only(['index', 'store', 'update', 'destroy']);
 
         // Projects (Tenants)
         Route::resource('projects', \App\Http\Controllers\Erp\ProjectController::class)->except(['create', 'edit', 'show']);

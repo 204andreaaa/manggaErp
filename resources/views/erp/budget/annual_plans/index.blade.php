@@ -101,17 +101,26 @@
         </div>
         <div class="mb-3 mt-3">
           <label class="form-label fw-semibold">Area <span class="text-danger">*</span></label>
-          <input name="area" class="form-control" required placeholder="e.g. Sumatera Tengah - IMP">
+          <select name="area" class="form-select" required>
+            <option value="">-- Pilih Area --</option>
+            @foreach($areaOptions as $name)<option value="{{ $name }}" @selected(old('area') === $name)>{{ $name }}</option>@endforeach
+          </select>
         </div>
         <div class="row g-3">
           <div class="col-md-6">
             <label class="form-label fw-semibold">Work Type <span class="text-danger">*</span></label>
-            <input name="work_type" class="form-control" required placeholder="e.g. ITC">
+            <select name="work_type" class="form-select" required>
+              <option value="">-- Pilih Work Type --</option>
+              @foreach($workTypeOptions as $name)<option value="{{ $name }}" @selected(old('work_type') === $name)>{{ $name }}</option>@endforeach
+            </select>
           </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold">Work Subtype</label>
             <input name="work_subtype" class="form-control" placeholder="e.g. Loss Survey and Installation">
           </div>
+        </div>
+        <div class="form-text mt-2">Pilihan Area & Work Type diambil dari master{{ auth()->user()->hasRole('superadmin') ? '' : ' (diatur superadmin)' }}.
+          @if(auth()->user()->hasRole('superadmin'))<a href="{{ route('erp.budget-lookups.index') }}">Atur Area & Work Type</a>@endif
         </div>
       </div>
       <div class="modal-footer border-top">
@@ -132,8 +141,19 @@
     const title = document.getElementById('planModalTitle');
     const submitBtn = document.getElementById('planSubmitBtn');
 
+    // An old plan may hold a value that was deactivated in the master list: keep it selectable.
+    function setChoice(name, value) {
+        const sel = form.querySelector('[name="' + name + '"]');
+        if (value && !Array.from(sel.options).some(o => o.value === value)) {
+            sel.add(new Option(value + ' (nonaktif)', value));
+        }
+        sel.value = value || '';
+        if (window.jQuery) jQuery(sel).trigger('change');
+    }
+
     window.openPlanModal = function (mode, plan) {
         form.reset();
+        if (window.jQuery) jQuery(form).find('select').trigger('change');
         if (mode === 'edit' && plan) {
             form.action = updateUrlTemplate.replace('__ID__', plan.id);
             methodField.value = 'PUT';
@@ -143,8 +163,8 @@
             form.querySelector('[name="budget_amount"]').value = plan.budget_amount;
             form.querySelector('[name="year"]').value = plan.year;
             form.querySelector('[name="currency"]').value = plan.currency || 'IDR';
-            form.querySelector('[name="area"]').value = plan.area;
-            form.querySelector('[name="work_type"]').value = plan.work_type;
+            setChoice('area', plan.area);
+            setChoice('work_type', plan.work_type);
             form.querySelector('[name="work_subtype"]').value = plan.work_subtype || '';
         } else {
             form.action = storeUrl;

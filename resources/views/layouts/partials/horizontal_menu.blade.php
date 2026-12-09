@@ -346,6 +346,11 @@ if ($isGA || $isLogistik) {
                             <i class="bx bx-purchase-tag me-2"></i> Jenis Biaya
                         </a>
                     </li>
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.budget-lookups.*') ? 'active' : '' }}" href="{{ $rl('erp.budget-lookups.index') }}">
+                            <i class="bx bx-map-alt me-2"></i> Area & Work Type
+                        </a>
+                    </li>
                     @endif
                     <li><hr class="dropdown-divider"></li>
                     <li>

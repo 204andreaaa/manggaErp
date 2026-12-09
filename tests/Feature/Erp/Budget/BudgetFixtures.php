@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Erp\Budget;
 
+use App\Models\BudgetLookup;
 use App\Models\Erp\AnnualBudgetPlan;
 use App\Models\Erp\BudgetPlanDetail;
 use App\Models\Erp\ErpBudgetCustomer;
@@ -99,7 +100,7 @@ trait BudgetFixtures
 
     protected function annualData(ErpWorkItem $wid, float $amount, array $overrides = []): array
     {
-        return array_merge([
+        $data = array_merge([
             'work_item_id' => $wid->id,
             'year' => 2026,
             'area' => 'Jakarta',
@@ -108,6 +109,15 @@ trait BudgetFixtures
             'currency' => 'IDR',
             'budget_amount' => $amount,
         ], $overrides);
+
+        // Area and Work Type are picked from the master list
+        foreach ([BudgetLookup::AREA => $data['area'], BudgetLookup::WORK_TYPE => $data['work_type']] as $kind => $name) {
+            if ($name) {
+                BudgetLookup::firstOrCreate(['kind' => $kind, 'name' => $name], ['status' => 'active']);
+            }
+        }
+
+        return $data;
     }
 
     protected function createAnnual(ErpWorkItem $wid, float $amount, array $overrides = []): AnnualBudgetPlan

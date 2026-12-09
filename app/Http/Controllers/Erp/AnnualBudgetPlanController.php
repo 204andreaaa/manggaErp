@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Erp;
 
 use App\Helpers\NotificationHelper;
 use App\Http\Controllers\Controller;
+use App\Models\BudgetLookup;
 use App\Models\Erp\AnnualBudgetPlan;
 use App\Models\Erp\ErpBudgetParent;
 use App\Models\Erp\ErpWorkItem;
@@ -11,6 +12,7 @@ use App\Services\BudgetGuard;
 use App\Services\BudgetRollupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AnnualBudgetPlanController extends Controller
 {
@@ -27,17 +29,32 @@ class AnnualBudgetPlanController extends Controller
             ->latest()
             ->get();
 
-        return view('erp.budget.annual_plans.index', compact('budgetParents', 'workItems', 'plans'));
+        $areaOptions = BudgetLookup::options(BudgetLookup::AREA);
+        $workTypeOptions = BudgetLookup::options(BudgetLookup::WORK_TYPE);
+
+        return view('erp.budget.annual_plans.index', compact('budgetParents', 'workItems', 'plans', 'areaOptions', 'workTypeOptions'));
     }
 
-    private const RULES = [
-        'work_item_id' => ['required', 'exists:erp_work_items,id'],
-        'year' => ['required', 'integer', 'min:2000', 'max:2100'],
-        'area' => ['required', 'string', 'max:150'],
-        'work_type' => ['required', 'string', 'max:80'],
-        'work_subtype' => ['nullable', 'string', 'max:150'],
-        'currency' => ['nullable', 'string', 'max:10'],
-        'budget_amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999'],
+    /**
+     * Area and Work Type come from the master list (active values); a plan being
+     * edited may keep the value it already has even if that value was deactivated.
+     */
+    private function rules(?AnnualBudgetPlan $plan = null): array
+    {
+        return [
+            'work_item_id' => ['required', 'exists:erp_work_items,id'],
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'area' => ['required', 'string', 'max:150', Rule::in(BudgetLookup::options(BudgetLookup::AREA, $plan?->area)->all())],
+            'work_type' => ['required', 'string', 'max:80', Rule::in(BudgetLookup::options(BudgetLookup::WORK_TYPE, $plan?->work_type)->all())],
+            'work_subtype' => ['nullable', 'string', 'max:150'],
+            'currency' => ['nullable', 'string', 'max:10'],
+            'budget_amount' => ['required', 'numeric', 'min:0.01', 'max:999999999999'],
+        ];
+    }
+
+    private const MESSAGES = [
+        'area.in' => 'Area harus dipilih dari master Area & Work Type.',
+        'work_type.in' => 'Work Type harus dipilih dari master Area & Work Type.',
     ];
 
     /**
@@ -48,7 +65,7 @@ class AnnualBudgetPlanController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('annual_budget_plans.create'), 403);
 
-        $data = $request->validate(self::RULES);
+        $data = $request->validate($this->rules(), self::MESSAGES);
 
         return DB::transaction(function () use ($data) {
             $work = ErpWorkItem::with('subProject')->where('id', $data['work_item_id'])->lockForUpdate()->firstOrFail();
@@ -82,7 +99,7 @@ class AnnualBudgetPlanController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('annual_budget_plans.create'), 403);
 
-        $data = $request->validate(self::RULES);
+        $data = $request->validate($this->rules($annualBudgetPlan), self::MESSAGES);
 
         return DB::transaction(function () use ($data, $annualBudgetPlan) {
             $plan = AnnualBudgetPlan::where('id', $annualBudgetPlan->id)->lockForUpdate()->firstOrFail();

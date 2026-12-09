@@ -617,6 +617,12 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                 <div class="text-truncate">Jenis Biaya</div>
             </a>
         </li>
+        <li id="menu-item-erp-budget-lookups" class="menu-item {{ request()->routeIs('erp.budget-lookups.*') ? 'active' : '' }}">
+            <a href="{{ $rl('erp.budget-lookups.index') }}" class="menu-link d-flex align-items-center">
+                <i class="menu-icon tf-icons bx bx-map-alt"></i>
+                <div class="text-truncate">Area & Work Type</div>
+            </a>
+        </li>
         @endif
 
         {{-- Master Attributes --}}
