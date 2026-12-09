@@ -424,7 +424,7 @@
                     <tr>
                         <td class="meta-label">NUMBER</td>
                         <td class="meta-colon">:</td>
-                        <td class="meta-value"><strong>{{ $purchaseOrder->po_no }}</strong></td>
+                        <td class="meta-value"><strong>{{ $purchaseOrder->po_no }}</strong>@if($purchaseOrder->revision_no > 0) (Rev {{ $purchaseOrder->revision_no }})@endif</td>
                     </tr>
                     <tr>
                         <td class="meta-label">DATE</td>

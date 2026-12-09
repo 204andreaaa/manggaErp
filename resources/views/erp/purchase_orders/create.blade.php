@@ -263,7 +263,8 @@
                 <th style="width: 110px;">Qty PR</th>
                 <th style="width: 120px;">Qty PO</th>
                 <th style="width: 150px;">Unit Cost (Rp)</th>
-                <th style="width: 120px;">Tax (Rp)</th>
+                <th style="width: 100px;">PPN %</th>
+                <th style="width: 120px;" class="text-end">PPN (Rp)</th>
                 <th style="width: 160px;" class="text-end">Total Cost</th>
                 <th>Remarks</th>
                 <th style="width: 40px;" class="text-center">Action</th>
@@ -272,7 +273,7 @@
             <tbody>
               @foreach($requestForm->items as $idx => $item)
                 @php
-                  // Qty Req = what the PR asked for; the PO may order up to that
+                  // Qty PR = what the PR asked for; the PO qty starts there and may be changed
                   $qty = (float) $requestForm->purchaseRequests->flatMap->items->where('request_form_item_id', $item->id)->sum('pr_requested_qty');
                 @endphp
                 <tr data-row="{{ $idx }}">
@@ -290,8 +291,7 @@
                     <span class="fw-semibold">{{ number_format($qty, 2, ',', '.') }}</span>
                   </td>
                   <td>
-                    {{-- Qty PO follows the PR and cannot be changed here --}}
-                    <input type="number" step="0.01" readonly tabindex="-1" title="Qty PO mengikuti qty PR" data-max="{{ $qty }}" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold bg-light @error("items.$idx.qty") is-invalid @enderror" value="{{ $qty }}">
+                    <input type="number" step="0.01" min="0" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold @error("items.$idx.qty") is-invalid @enderror" value="{{ old("items.$idx.qty", $qty) }}" oninput="calculateRow({{ $idx }})">
                     <div class="invalid-feedback qty-feedback">@error("items.$idx.qty"){{ $message }}@enderror</div>
                   </td>
                   <td>
@@ -301,7 +301,10 @@
                     <input type="number" name="items[{{ $idx }}][unit_cost]" class="form-control form-control-sm rounded-2 item-cost fw-bold text-success" value="{{ old("items.$idx.unit_cost", $effectiveCost) }}" oninput="calculateRow({{ $idx }})">
                   </td>
                   <td>
-                    <input type="number" name="items[{{ $idx }}][tax]" class="form-control form-control-sm rounded-2 item-tax" value="{{ old("items.$idx.tax", 0) }}" oninput="calculateRow({{ $idx }})">
+                    <input type="number" step="0.01" min="0" max="100" name="items[{{ $idx }}][tax_percent]" class="form-control form-control-sm rounded-2 item-tax-percent" value="{{ old("items.$idx.tax_percent", 11) }}" oninput="calculateRow({{ $idx }})">
+                  </td>
+                  <td class="text-end">
+                    <span class="row-tax text-muted">Rp 0</span>
                   </td>
                   <td class="text-end fw-bold text-primary">
                     <span class="row-total">Rp 0</span>
@@ -405,20 +408,11 @@
     checkPoQty();
   }
 
-  // Qty PO may not exceed the PR qty: the line turns red and Save is disabled.
+  // Save needs at least one line with a qty above 0.
   function checkPoQty() {
-    let bad = false;
-    document.querySelectorAll('tr[data-row] .item-qty').forEach((input) => {
-      const max = parseFloat(input.dataset.max);
-      const qty = parseFloat(input.value) || 0;
-      const over = !isNaN(max) && qty > max + 0.00001;
-      input.classList.toggle('is-invalid', over);
-      const fb = input.parentElement.querySelector('.qty-feedback');
-      if (fb && over) fb.textContent = 'Melebihi qty PR (maksimal ' + max.toLocaleString('id-ID') + ').';
-      if (over) bad = true;
-    });
+    const any = [...document.querySelectorAll('tr[data-row] .item-qty')].some((input) => (parseFloat(input.value) || 0) > 0);
     const btn = document.getElementById('btnSubmit');
-    if (btn) btn.disabled = bad;
+    if (btn) btn.disabled = !any;
   }
 
   function calculateRow(idx) {
@@ -428,14 +422,14 @@
 
     const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
     const cost = parseFloat(row.querySelector('.item-cost').value) || 0;
-    const tax = parseFloat(row.querySelector('.item-tax').value) || 0;
+    const pct = parseFloat(row.querySelector('.item-tax-percent').value) || 0;
+    // PPN = qty x unit cost x PPN%, rounded to the rupiah (same as the server)
+    const tax = Math.round(qty * cost * pct / 100);
 
     const total = (qty * cost) + tax;
-    row.querySelector('.row-total').textContent = new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(total);
+    const fmt = (v) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v);
+    row.querySelector('.row-tax').textContent = fmt(tax);
+    row.querySelector('.row-total').textContent = fmt(total);
   }
 
   // Calculate all rows on load

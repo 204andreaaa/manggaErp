@@ -28,11 +28,12 @@ class ResetTestDataCommand extends Command
         // procurement
         'request_forms', 'request_form_items', 'erp_notes_attachments',
         'erp_purchase_requests', 'erp_purchase_request_items',
-        'erp_purchase_orders', 'erp_purchase_order_items',
+        'erp_purchase_orders', 'erp_purchase_order_items', 'erp_purchase_order_revisions',
         'erp_goods_receipts', 'erp_goods_receipt_items', 'erp_stocks',
         'erp_goods_issues', 'erp_goods_issue_items', 'erp_goods_returns', 'erp_goods_return_items',
+        'erp_supplier_returns', 'erp_supplier_return_items',
         // finance
-        'erp_payment_advices', 'erp_payment_advice_details',
+        'erp_payment_advices', 'erp_payment_advice_details', 'erp_supplier_credits', 'erp_supplier_credit_settlements',
         'erp_invoices', 'erp_invoice_details', 'erp_invoice_payments',
         // budget and kasbon
         'erp_budget_parents', 'erp_budget_customers', 'erp_sub_projects', 'erp_work_items',

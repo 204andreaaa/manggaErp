@@ -26,6 +26,7 @@ class ErpPaymentAdviceDetail extends Model
         'payment_receipt',
         'payment_amount',
         'payment_amount_with_tax',
+        'credit_offset',
         'payment_method',
         'payment_type',
         'remark',

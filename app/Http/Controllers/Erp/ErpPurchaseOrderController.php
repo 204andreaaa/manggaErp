@@ -152,11 +152,16 @@ class ErpPurchaseOrderController extends Controller
             'items.*.request_form_item_id' => 'required|exists:request_form_items,id',
             'items.*.qty' => 'required|numeric|min:0',
             'items.*.unit_cost' => 'required|numeric|min:0',
-            'items.*.tax' => 'required|numeric|min:0',
+            'items.*.tax_percent' => 'nullable|numeric|min:0|max:100',
+            'items.*.tax' => 'nullable|numeric|min:0',
             'items.*.remarks' => 'nullable|string',
         ]);
 
         $rf = RequestForm::findOrFail($data['request_form_id']);
+        $lines = \App\Services\PurchaseOrderLines::normalise($data['items']);
+        if (!$lines) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'PO harus punya minimal satu barang dengan qty lebih dari 0.']);
+        }
 
         // Tolak item RF yang sudah ada di PO lain yang masih aktif (belum Cancelled)
         $requestedItemIds = collect($data['items'])->where('qty', '>', 0)->pluck('request_form_item_id')->unique();
@@ -168,7 +173,7 @@ class ErpPurchaseOrderController extends Controller
         if ($alreadyOrdered) {
             return redirect()->back()->with('error', 'Sebagian barang sudah dibuatkan PO lain yang masih aktif. Silakan muat ulang halaman dan pilih barang yang belum di-PO.')->withInput();
         }
-        $this->checkQtyAgainstPr($data['items'], true);
+        $this->checkLinesOnPr($data['items']);
 
         DB::beginTransaction();
         try {
@@ -206,26 +211,11 @@ class ErpPurchaseOrderController extends Controller
             $totalAmount = 0;
             $totalTax = 0;
 
-            foreach ($data['items'] as $itemData) {
-                if ($itemData['qty'] > 0) {
-                    $itemTotal = ($itemData['qty'] * $itemData['unit_cost']) + $itemData['tax'];
-                    
-                    $po->items()->create([
-                        'request_form_item_id' => $itemData['request_form_item_id'],
-                        'qty' => $itemData['qty'],
-                        'unit_cost' => $itemData['unit_cost'],
-                        'tax' => $itemData['tax'],
-                        'total_cost' => $itemTotal,
-                        'remarks' => $itemData['remarks'],
-                    ]);
-
-                    \App\Models\Erp\RequestFormItem::where('id', $itemData['request_form_item_id'])->update([
-                        'status' => 'Ordered'
-                    ]);
-
-                    $totalAmount += ($itemData['qty'] * $itemData['unit_cost']);
-                    $totalTax += $itemData['tax'];
-                }
+            foreach ($lines as $line) {
+                $po->items()->create(collect($line)->except('index')->all());
+                \App\Models\Erp\RequestFormItem::where('id', $line['request_form_item_id'])->update(['status' => 'Ordered']);
+                $totalAmount += $line['qty'] * $line['unit_cost'];
+                $totalTax += $line['tax'];
             }
 
             $po->total_po_amount = $totalAmount;
@@ -266,12 +256,22 @@ class ErpPurchaseOrderController extends Controller
             'Hanya divisi Procurement atau Super Admin yang dapat mengedit Purchase Order.'
         );
 
-        if ($purchaseOrder->status !== 'Draft' && $purchaseOrder->status !== 'Rejected') {
-            return redirect()->route('erp.purchase-orders.show', $purchaseOrder)->with('error', 'Only Draft or Rejected PO Requests can be edited.');
+        if (!in_array($purchaseOrder->status, self::EDITABLE, true)) {
+            return redirect()->route('erp.purchase-orders.show', $purchaseOrder)->with('error', "PO berstatus {$purchaseOrder->status} tidak dapat diedit.");
         }
 
         $purchaseOrder->load(['requestForm.items.erpProduct.uom', 'items.requestFormItem.erpProduct.uom', 'notesAttachments.user']);
         $requestForm = $purchaseOrder->requestForm;
+
+        // Lines of the same RF that can be added back: on the PR (when the RF has one), not on this or another active PO.
+        $hasPr = $requestForm?->purchaseRequests()->exists();
+        $addableItems = $requestForm
+            ? $requestForm->items()
+                ->whereNotIn('id', $purchaseOrder->items->pluck('request_form_item_id'))
+                ->whereDoesntHave('purchaseOrderItems', fn ($q) => $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled')))
+                ->when($hasPr, fn ($q) => $q->whereHas('purchaseRequestItems', fn ($p) => $p->whereHas('purchaseRequest')))
+                ->with('erpProduct.uom')->get()
+            : collect();
         
         $suppliers = ErpSupplier::with(['paymentTerm', 'contacts'])->get();
         $warehouses = ErpWarehouse::where('is_active', true)->get();
@@ -306,8 +306,18 @@ class ErpPurchaseOrderController extends Controller
             $ceoUsers = $users;
         }
 
-        return view('erp.purchase_orders.edit', compact('purchaseOrder', 'requestForm', 'suppliers', 'warehouses', 'paymentTerms', 'users', 'ceoUsers', 'defaultInvoiceTo', 'defaultAttentionTo'));
+        return view('erp.purchase_orders.edit', compact('purchaseOrder', 'requestForm', 'addableItems', 'suppliers', 'warehouses', 'paymentTerms', 'users', 'ceoUsers', 'defaultInvoiceTo', 'defaultAttentionTo'));
     }
+
+    /** Statuses in which a PO can still be edited. */
+    private const EDITABLE = ['Draft', 'Rejected', 'Submitted', 'Approved', 'Completed'];
+
+    /** Header fields compared for the revision log. */
+    private const HEADER_FIELDS = [
+        'supplier_id', 'erp_warehouse_id', 'contact_person', 'address', 'bank_account', 'date', 'eta',
+        'payment_method', 'description', 'project', 'invoice_to', 'attention_to', 'transfer_to',
+        'payment_terms', 'other_instructions',
+    ];
 
     public function update(Request $request, ErpPurchaseOrder $purchaseOrder)
     {
@@ -317,8 +327,8 @@ class ErpPurchaseOrderController extends Controller
             'Hanya divisi Procurement atau Super Admin yang dapat mengedit Purchase Order.'
         );
 
-        if ($purchaseOrder->status !== 'Draft' && $purchaseOrder->status !== 'Rejected') {
-            return redirect()->route('erp.purchase-orders.show', $purchaseOrder)->with('error', 'Only Draft or Rejected PO Requests can be edited.');
+        if (!in_array($purchaseOrder->status, self::EDITABLE, true)) {
+            return redirect()->route('erp.purchase-orders.show', $purchaseOrder)->with('error', "PO berstatus {$purchaseOrder->status} tidak dapat diedit.");
         }
 
         $data = $request->validate([
@@ -333,7 +343,7 @@ class ErpPurchaseOrderController extends Controller
             'description' => 'nullable|string',
             'attachments' => 'nullable|array',
             'attachments.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:10240',
-            
+
             // Print Related
             'project' => 'nullable|string',
             'invoice_to' => 'nullable|string',
@@ -347,13 +357,18 @@ class ErpPurchaseOrderController extends Controller
             'items.*.request_form_item_id' => 'required|exists:request_form_items,id',
             'items.*.qty' => 'required|numeric|min:0',
             'items.*.unit_cost' => 'required|numeric|min:0',
-            'items.*.tax' => 'required|numeric|min:0',
+            'items.*.tax_percent' => 'nullable|numeric|min:0|max:100',
+            'items.*.tax' => 'nullable|numeric|min:0',
             'items.*.remarks' => 'nullable|string',
         ]);
 
-        // Same rules as creating a PO: lines come from this PO's own RF, and a line that is
-        // already on another active (not Cancelled) PO cannot be ordered twice.
-        $orderedIds = collect($data['items'])->where('qty', '>', 0)->pluck('request_form_item_id')->map(fn ($id) => (int) $id)->unique();
+        $lines = \App\Services\PurchaseOrderLines::normalise($data['items']);
+        if (!$lines) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'PO harus punya minimal satu barang dengan qty lebih dari 0.']);
+        }
+
+        // Lines come from this PO's own RF, and a line already on another active (not Cancelled) PO cannot be ordered twice.
+        $orderedIds = collect($lines)->pluck('request_form_item_id')->unique();
         $foreign = \App\Models\Erp\RequestFormItem::whereIn('id', $orderedIds)->where('request_form_id', '!=', $purchaseOrder->request_form_id)->exists();
         $onAnotherPo = \App\Models\Erp\RequestFormItem::whereIn('id', $orderedIds)
             ->whereHas('purchaseOrderItems', fn ($q) => $q->where('purchase_order_id', '!=', $purchaseOrder->id)
@@ -362,103 +377,229 @@ class ErpPurchaseOrderController extends Controller
         if ($foreign || $onAnotherPo) {
             return redirect()->back()->with('error', 'Sebagian barang bukan dari RF PO ini atau sudah ada di PO lain yang masih aktif.')->withInput();
         }
-        $this->checkQtyAgainstPr($data['items'], false);
-        $previousIds = $purchaseOrder->items()->pluck('request_form_item_id')->map(fn ($id) => (int) $id);
 
-        DB::beginTransaction();
+        $warehouse = ErpWarehouse::find($data['erp_warehouse_id'] ?? null);
+        $header = [
+            'supplier_id' => $data['supplier_id'],
+            'erp_warehouse_id' => $data['erp_warehouse_id'] ?? null,
+            'destination' => $warehouse ? $warehouse->name : null,
+            'contact_person' => $data['contact_person'] ?? null,
+            'address' => $data['address'] ?? null,
+            'bank_account' => $data['bank_account'] ?? null,
+            'date' => $data['date'],
+            'eta' => $data['eta'] ?? null,
+            'payment_method' => $data['payment_method'] ?? null,
+            'description' => $data['description'] ?? null,
+            'project' => $data['project'] ?? null,
+            'invoice_to' => $data['invoice_to'] ?? null,
+            'attention_to' => $data['attention_to'] ?? null,
+            'transfer_to' => $data['transfer_to'] ?? null,
+            'payment_terms' => $data['payment_terms'] ?? null,
+            'other_instructions' => $data['other_instructions'] ?? null,
+        ];
+
         try {
-            $warehouse = ErpWarehouse::find($data['erp_warehouse_id'] ?? null);
+            $message = DB::transaction(function () use ($request, $purchaseOrder, $lines, $header, $orderedIds) {
+                $po = ErpPurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();
+                if (!in_array($po->status, self::EDITABLE, true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['items' => "PO berstatus {$po->status} tidak dapat diedit."]);
+                }
+                $statusBefore = $po->status;
+                $totalBefore = (float) $po->total_po_amount_with_tax;
+                $afterSubmit = !in_array($statusBefore, ['Draft', 'Rejected'], true);
 
-            $purchaseOrder->update([
-                'supplier_id' => $data['supplier_id'],
-                'erp_warehouse_id' => $data['erp_warehouse_id'] ?? null,
-                'destination' => $warehouse ? $warehouse->name : null,
-                'contact_person' => $data['contact_person'] ?? null,
-                'address' => $data['address'] ?? null,
-                'bank_account' => $data['bank_account'] ?? null,
-                'date' => $data['date'],
-                'eta' => $data['eta'] ?? null,
-                'payment_method' => $data['payment_method'],
-                'description' => $data['description'] ?? null,
-                
-                // Print Related
-                'project' => $data['project'] ?? null,
-                'invoice_to' => $data['invoice_to'] ?? null,
-                'attention_to' => $data['attention_to'] ?? null,
-                'transfer_to' => $data['transfer_to'] ?? null,
-                'payment_terms' => $data['payment_terms'] ?? null,
-                'other_instructions' => $data['other_instructions'] ?? null,
+                \App\Services\PurchaseOrderLines::checkAgainstReceipts($po, $lines);
+                if ($afterSubmit && (string) $po->supplier_id !== (string) $header['supplier_id'] && \App\Services\PurchaseOrderPayments::hasActivity($po)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['supplier_id' => 'Supplier tidak bisa diganti karena PO ini sudah punya penerimaan barang (GR) atau termin pembayaran yang diproses.']);
+                }
 
-                // Reset status to Draft and reset verification if PO was edited/rejected
-                'status' => 'Draft',
-                'rejected_date' => null,
-                'approved_date' => null,
-                'submitted_date' => null,
-                'verified_by_id' => null,
-                'verification_timestamp' => null,
-            ]);
+                $headerBefore = $po->only(self::HEADER_FIELDS);
+                $previousIds = $po->items()->pluck('request_form_item_id')->map(fn ($id) => (int) $id);
+                $po->update($header);
+                $diff = \App\Services\PurchaseOrderLines::save($po, $lines);
 
-            // Clear existing items and recreate
-            $purchaseOrder->items()->delete();
+                // RF lines now on this PO are Ordered; lines taken off it can be ordered again
+                \App\Models\Erp\RequestFormItem::whereIn('id', $orderedIds)->update(['status' => 'Ordered']);
+                \App\Models\Erp\RequestFormItem::whereIn('id', $previousIds->diff($orderedIds))->update(['status' => 'Requested']);
 
-            $totalAmount = 0;
-            $totalTax = 0;
-
-            if (!empty($data['items'])) {
-                foreach ($data['items'] as $itemData) {
-                    // like on create, a line with qty 0 is not ordered
-                    if ($itemData['qty'] <= 0) {
-                        continue;
+                if ($request->hasFile('attachments')) {
+                    foreach ($request->file('attachments') as $file) {
+                        $path = $file->store('erp/attachments', 'public');
+                        $po->notesAttachments()->create([
+                            'type' => 'attachment',
+                            'file_path' => $path,
+                            'file_name' => $file->getClientOriginalName(),
+                            'user_id' => auth()->id(),
+                        ]);
                     }
-                    $itemTotal = ($itemData['qty'] * $itemData['unit_cost']) + $itemData['tax'];
+                }
 
-                    $purchaseOrder->items()->create([
-                        'request_form_item_id' => $itemData['request_form_item_id'],
-                        'qty' => $itemData['qty'],
-                        'unit_cost' => $itemData['unit_cost'],
-                        'tax' => $itemData['tax'],
-                        'total_cost' => $itemTotal,
-                        'remarks' => $itemData['remarks'] ?? null,
+                $po->refresh();
+                if (!$afterSubmit) {
+                    // Never submitted (or rejected): back to Draft, verification starts again.
+                    $po->update([
+                        'status' => 'Draft',
+                        'balance_amount' => $po->total_po_amount_with_tax,
+                        'rejected_date' => null,
+                        'approved_date' => null,
+                        'submitted_date' => null,
+                        'verified_by_id' => null,
+                        'verification_timestamp' => null,
                     ]);
 
-                    $totalAmount += ($itemData['qty'] * $itemData['unit_cost']);
-                    $totalTax += $itemData['tax'];
+                    return 'PO Request updated successfully.';
                 }
-            }
 
-            // RF lines now on this PO are Ordered; lines taken off it can be ordered again
-            \App\Models\Erp\RequestFormItem::whereIn('id', $orderedIds)->update(['status' => 'Ordered']);
-            \App\Models\Erp\RequestFormItem::whereIn('id', $previousIds->diff($orderedIds))->update(['status' => 'Requested']);
-
-            $purchaseOrder->update([
-                'total_po_amount' => $totalAmount,
-                'tax' => $totalTax,
-                'total_po_amount_with_tax' => $totalAmount + $totalTax,
-                'balance_amount' => $totalAmount + $totalTax,
-            ]);
-
-            // Save attachments
-            if ($request->hasFile('attachments')) {
-                foreach ($request->file('attachments') as $file) {
-                    $path = $file->store('erp/attachments', 'public');
-                    $purchaseOrder->notesAttachments()->create([
-                        'type' => 'attachment',
-                        'file_path' => $path,
-                        'file_name' => $file->getClientOriginalName(),
-                        'user_id' => auth()->id(),
-                    ]);
-                }
-            }
-
-            DB::commit();
-
-            \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
-
-            return redirect()->route('erp.purchase-orders.show', $purchaseOrder)->with('success', 'PO Request updated successfully.');
+                return $this->reviseSubmittedPo($po, $statusBefore, $totalBefore, $headerBefore, $diff);
+            });
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
-            DB::rollBack();
             return redirect()->back()->with('error', 'Failed to update PO Request: ' . $e->getMessage())->withInput();
         }
+
+        \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->fresh()->status);
+
+        return redirect()->route('erp.purchase-orders.show', $purchaseOrder)->with('success', $message);
+    }
+
+    /**
+     * An edit of a PO that already went to approval (Submitted / Approved / Completed).
+     * The total is compared with the total being approved (Submitted) or last approved:
+     * - not higher: the PO keeps its status and approvals; budget and payment follow the new numbers;
+     * - higher: a new approval round starts from level 1, earlier rounds stay as history.
+     * Every such edit is logged as a revision (Rev 1, Rev 2, ...).
+     */
+    private function reviseSubmittedPo(ErpPurchaseOrder $po, string $statusBefore, float $totalBefore, array $headerBefore, array $diff): string
+    {
+        $totalAfter = (float) $po->total_po_amount_with_tax;
+        $basis = $statusBefore === 'Submitted'
+            ? (float) ($po->submitted_total ?? $totalBefore)
+            : (float) ($po->approved_total ?? $totalBefore);
+        $needsReapproval = $totalAfter > $basis + 0.5;
+
+        $headerChanges = [];
+        foreach (self::HEADER_FIELDS as $field) {
+            $old = $headerBefore[$field] instanceof \DateTimeInterface ? $headerBefore[$field]->format('Y-m-d') : $headerBefore[$field];
+            $new = $po->{$field} instanceof \DateTimeInterface ? $po->{$field}->format('Y-m-d') : $po->{$field};
+            if ((string) $old !== (string) $new) {
+                $headerChanges[$field] = ['before' => $old, 'after' => $new];
+            }
+        }
+        if (!$diff['added'] && !$diff['removed'] && !$diff['changed'] && !$headerChanges) {
+            return 'Tidak ada perubahan pada PO.';
+        }
+
+        // Budget follows the new lines (a project PO books its Plan Details); short budget = the edit is refused.
+        // A PO that never held a Plan Detail (approved before budget checks, or lines without WID) is revised
+        // without a budget check, as it was approved.
+        $plan = \App\Services\PurchaseOrderBudget::plan($po, true);
+        $heldBudget = $po->items()->whereNotNull('budget_plan_detail_id')->exists();
+        if ($plan['errors'] && !$heldBudget) {
+            $plan = ['applies' => false, 'errors' => [], 'details' => [], 'groups' => []];
+        }
+        if ($budgetError = \App\Services\PurchaseOrderBudget::submitError($plan)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => $budgetError]);
+        }
+
+        $revisionNo = (int) $po->revision_no + 1;
+        $money = fn (float $v) => 'Rp ' . number_format($v, 0, ',', '.');
+
+        if ($needsReapproval) {
+            $this->startApprovalRound($po, "Revisi Rev {$revisionNo}: total PO naik dari {$money($basis)} ke {$money($totalAfter)}, approval ulang dari level 1.");
+            $po->refresh();
+            \App\Services\PurchaseOrderBudget::book($po, $plan);
+            $message = "PO direvisi (Rev {$revisionNo}). Total naik dari {$money($basis)} ke {$money($totalAfter)}, jadi PO diajukan ulang untuk approval dari level 1. Approval sebelumnya tetap tersimpan di riwayat.";
+        } else {
+            \App\Services\PurchaseOrderBudget::book($po, $plan);
+            if ($statusBefore !== 'Submitted') {
+                \App\Services\PurchaseOrderPayments::sync($po, "Rev {$revisionNo}");
+                \App\Models\Erp\ErpProduct::syncProductsFromPo($po);
+                $po->update(['status' => 'Approved']);
+                $po->markCompletedIfDone();
+            }
+            $message = "PO direvisi (Rev {$revisionNo}) tanpa approval ulang karena total tidak melebihi {$money($basis)}.";
+        }
+
+        $po->update(['revision_no' => $revisionNo]);
+        \App\Models\Erp\ErpPurchaseOrderRevision::create([
+            'purchase_order_id' => $po->id,
+            'revision_no' => $revisionNo,
+            'user_id' => auth()->id(),
+            'status_before' => $statusBefore,
+            'status_after' => $po->fresh()->status,
+            'total_before' => $totalBefore,
+            'total_after' => $totalAfter,
+            'basis_total' => $basis,
+            'needs_reapproval' => $needsReapproval,
+            'changes' => ['header' => $headerChanges] + $diff,
+        ]);
+
+        return $message;
+    }
+
+    /**
+     * Start a new approval round from level 1: earlier rounds stay as history, steps still open
+     * are cancelled. The PO becomes Submitted and remembers the total it was submitted with.
+     */
+    private function startApprovalRound(ErpPurchaseOrder $purchaseOrder, string $comment): void
+    {
+        $round = $purchaseOrder->latestApprovalRound() + 1;
+
+        $purchaseOrder->approvals()
+            ->whereIn('status', ['Pending', 'Waiting'])
+            ->update(['status' => 'Cancelled']);
+
+        // History row "Submitted" (level 0)
+        \App\Models\Erp\ErpApproval::create([
+            'purchase_order_id' => $purchaseOrder->id,
+            'level' => 0,
+            'round' => $round,
+            'submitted_by_id' => auth()->id(),
+            'status' => 'Approved',
+            'comments' => $comment,
+            'assigned_to_user_id' => auth()->id(),
+            'actual_approver_id' => auth()->id(),
+            'approved_at' => now(),
+        ]);
+
+        $totalCost = $purchaseOrder->total_po_amount_with_tax;
+        $isProject = $purchaseOrder->requestForm && $purchaseOrder->requestForm->record_type === 'project' ? 1 : 0;
+
+        $configs = \App\Models\Erp\ErpApprovalConfig::where('record_type', 'purchase_order')
+            ->where(function($q) use ($isProject) {
+                $q->whereNull('is_project')->orWhere('is_project', $isProject);
+            })
+            ->where(function($q) use ($totalCost) {
+                $q->whereNull('min_amount')->orWhere('min_amount', '<=', $totalCost);
+            })
+            ->where(function($q) use ($totalCost) {
+                $q->whereNull('max_amount')->orWhere('max_amount', '>=', $totalCost);
+            })
+            ->orderBy('level')
+            ->get();
+        $configs = \App\Services\ApprovalAssignee::apply($configs, $purchaseOrder);
+
+        $setPending = false;
+        foreach ($configs as $config) {
+            \App\Models\Erp\ErpApproval::create([
+                'purchase_order_id' => $purchaseOrder->id,
+                'level' => $config->level,
+                'round' => $round,
+                'submitted_by_id' => auth()->id(),
+                'assigned_to_role_id' => $config->role_id,
+                'assigned_to_user_id' => $config->user_id,
+                'status' => !$setPending ? 'Pending' : 'Waiting',
+            ]);
+            $setPending = true;
+        }
+
+        $purchaseOrder->update([
+            'status' => 'Submitted',
+            'submitted_date' => now(),
+            'rejected_date' => null,
+            'submitted_total' => $totalCost,
+        ]);
     }
 
     public function show(ErpPurchaseOrder $purchaseOrder)
@@ -547,62 +688,7 @@ class ErpPurchaseOrderController extends Controller
 
             // Setiap submit membuat putaran (round) approval baru dari level 1.
             // Riwayat putaran sebelumnya (termasuk yang ditolak) tetap disimpan.
-            $round = $purchaseOrder->latestApprovalRound() + 1;
-
-            // Batalkan langkah aktif (Pending / Waiting) yang mungkin tersisa dari data lama
-            $purchaseOrder->approvals()
-                ->whereIn('status', ['Pending', 'Waiting'])
-                ->update(['status' => 'Cancelled']);
-
-            // Buat baris riwayat "Submitted" (Level 0)
-            \App\Models\Erp\ErpApproval::create([
-                'purchase_order_id' => $purchaseOrder->id,
-                'level' => 0,
-                'round' => $round,
-                'submitted_by_id' => auth()->id(),
-                'status' => 'Approved', // Set Approved agar baris ini dianggap selesai
-                'comments' => 'PO Submitted for approval',
-                'assigned_to_user_id' => auth()->id(),
-                'actual_approver_id' => auth()->id(),
-                'approved_at' => now(),
-            ]);
-
-            $totalCost = $purchaseOrder->total_po_amount_with_tax;
-            $isProject = $purchaseOrder->requestForm && $purchaseOrder->requestForm->record_type === 'project' ? 1 : 0;
-
-            $configs = \App\Models\Erp\ErpApprovalConfig::where('record_type', 'purchase_order')
-                ->where(function($q) use ($isProject) {
-                    $q->whereNull('is_project')->orWhere('is_project', $isProject);
-                })
-                ->where(function($q) use ($totalCost) {
-                    $q->whereNull('min_amount')->orWhere('min_amount', '<=', $totalCost);
-                })
-                ->where(function($q) use ($totalCost) {
-                    $q->whereNull('max_amount')->orWhere('max_amount', '>=', $totalCost);
-                })
-                ->orderBy('level')
-                ->get();
-            $configs = \App\Services\ApprovalAssignee::apply($configs, $purchaseOrder);
-
-            $setPending = false;
-            foreach ($configs as $config) {
-                \App\Models\Erp\ErpApproval::create([
-                    'purchase_order_id' => $purchaseOrder->id,
-                    'level' => $config->level,
-                    'round' => $round,
-                    'submitted_by_id' => auth()->id(),
-                    'assigned_to_role_id' => $config->role_id,
-                    'assigned_to_user_id' => $config->user_id,
-                    'status' => !$setPending ? 'Pending' : 'Waiting',
-                ]);
-                $setPending = true;
-            }
-
-            $purchaseOrder->update([
-                'status' => 'Submitted',
-                'submitted_date' => now(),
-                'rejected_date' => null,
-            ]);
+            $this->startApprovalRound($purchaseOrder, 'PO Submitted for approval');
             \App\Services\PurchaseOrderBudget::book($purchaseOrder, $budget);
 
             \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
@@ -686,9 +772,10 @@ class ErpPurchaseOrderController extends Controller
                     $purchaseOrder->update([
                         'status' => 'Approved',
                         'approved_date' => now(),
+                        'approved_total' => $purchaseOrder->total_po_amount_with_tax,
                     ]);
                     \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
-                    $this->generatePaymentAdvices($purchaseOrder);
+                    $this->paymentAdvicesAfterApproval($purchaseOrder);
                     \App\Models\Erp\ErpProduct::syncProductsFromPo($purchaseOrder);
 
                     \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
@@ -739,9 +826,10 @@ class ErpPurchaseOrderController extends Controller
             $purchaseOrder->update([
                 'status' => 'Approved',
                 'approved_date' => now(),
+                'approved_total' => $purchaseOrder->total_po_amount_with_tax,
             ]);
             \App\Services\PurchaseOrderBudget::recalculate($purchaseOrder);
-            $this->generatePaymentAdvices($purchaseOrder);
+            $this->paymentAdvicesAfterApproval($purchaseOrder);
             \App\Models\Erp\ErpProduct::syncProductsFromPo($purchaseOrder);
 
             \App\Helpers\NotificationHelper::pushLive('purchase_order', $purchaseOrder->id, $purchaseOrder->status);
@@ -764,6 +852,21 @@ class ErpPurchaseOrderController extends Controller
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menyetujui PO: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * First approval creates the Payment Advice and its termins; a revision approved later
+     * re-spreads the new total over the termins that are not paid yet.
+     */
+    private function paymentAdvicesAfterApproval(ErpPurchaseOrder $po): void
+    {
+        if ($po->paymentAdvices()->exists()) {
+            \App\Services\PurchaseOrderPayments::sync($po, 'Rev '.(int) $po->revision_no);
+            $po->refresh()->markCompletedIfDone();
+
+            return;
+        }
+        $this->generatePaymentAdvices($po);
     }
 
     private function generatePaymentAdvices(ErpPurchaseOrder $po)
@@ -1093,10 +1196,10 @@ class ErpPurchaseOrderController extends Controller
     }
 
     /**
-     * A PO line orders exactly what the PR asked for. On create every ordered line must be on
-     * the PR; on edit a line with no PR (a PO made before PRs were required) is left as it is.
+     * A new PO orders only lines that are on the RF's PR. The qty is free: it may be more or
+     * less than the PR / RF (the project budget still has to cover it on submit).
      */
-    private function checkQtyAgainstPr(array $items, bool $requirePr): void
+    private function checkLinesOnPr(array $items): void
     {
         $rfItems = \App\Models\Erp\RequestFormItem::whereIn('id', collect($items)->pluck('request_form_item_id'))->get()->keyBy('id');
         $errors = [];
@@ -1105,15 +1208,8 @@ class ErpPurchaseOrderController extends Controller
                 continue;
             }
             $rfItem = $rfItems[$item['request_form_item_id']] ?? null;
-            $prQty = $rfItem ? $rfItem->prQty() : 0.0;
-            if ($prQty <= 0) {
-                if ($requirePr) {
-                    $errors["items.$i.qty"] = ($rfItem?->product_name ?? 'Barang').' belum ada di PR, jadi belum bisa di-PO.';
-                }
-                continue;
-            }
-            if (abs((float) $item['qty'] - $prQty) > 0.00001) {
-                $errors["items.$i.qty"] = 'Qty PO '.($rfItem->product_name ?? '').' harus sama dengan qty PR ('.rtrim(rtrim(number_format($prQty, 2, '.', ''), '0'), '.').').';
+            if (!$rfItem || $rfItem->prQty() <= 0) {
+                $errors["items.$i.qty"] = ($rfItem?->product_name ?? 'Barang').' belum ada di PR, jadi belum bisa di-PO.';
             }
         }
         if ($errors) {

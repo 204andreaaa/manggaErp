@@ -7,7 +7,7 @@ use App\Models\Erp\PurchaseRequest;
 
 /**
  * A PO is made from the RF's one PR: only lines on the PR are offered, the qty starts at
- * the PR qty, and the PO qty cannot be changed (it must equal the PR qty).
+ * the PR qty, and the qty may then be changed freely (more or less than the PR / RF).
  */
 class PurchaseOrderFromPrTest extends PurchaseOrderTestCase
 {
@@ -29,22 +29,20 @@ class PurchaseOrderFromPrTest extends PurchaseOrderTestCase
             ->get(route('erp.purchase-orders.create', $rf))->assertOk()->getContent();
         $this->assertStringContainsString('Kabel', $html);
         $this->assertStringNotContainsString('Tiang', $html, 'a line that is not on the PR is not offered');
-        $this->assertStringContainsString('readonly tabindex="-1" title="Qty PO mengikuti qty PR" data-max="6"', $html);
+        $this->assertMatchesRegularExpression('/name="items\[0\]\[qty\]"[^>]*value="6"/', $html);
+        $this->assertStringNotContainsString('readonly tabindex="-1"', $html);
 
         $this->post(route('erp.purchase-orders.store'), $this->storePayload($rf, [], [$this->line($tiang, 1)]))
             ->assertSessionHasErrors(['items.0.qty' => 'Tiang belum ada di PR, jadi belum bisa di-PO.']);
-        $this->post(route('erp.purchase-orders.store'), $this->storePayload($rf, [], [$this->line($kabel, 7)]))
-            ->assertSessionHasErrors(['items.0.qty' => 'Qty PO Kabel harus sama dengan qty PR (6).']);
-        $this->post(route('erp.purchase-orders.store'), $this->storePayload($rf, [], [$this->line($kabel, 5)]))
-            ->assertSessionHasErrors(['items.0.qty' => 'Qty PO Kabel harus sama dengan qty PR (6).']);
         $this->assertSame(0, ErpPurchaseOrder::count());
 
-        $this->post(route('erp.purchase-orders.store'), $this->storePayload($rf, [], [$this->line($kabel, 6)]))
+        // more than the PR (and the RF) is allowed
+        $this->post(route('erp.purchase-orders.store'), $this->storePayload($rf, [], [$this->line($kabel, 12)]))
             ->assertSessionHasNoErrors();
         $this->assertSame(1, ErpPurchaseOrder::count());
     }
 
-    public function test_editing_a_po_keeps_the_pr_qty(): void
+    public function test_editing_a_draft_po_changes_the_qty_freely(): void
     {
         $rf = $this->makeApprovedRf([['name' => 'Kabel', 'qty' => 10]]);
         $kabel = $rf->items->first();
@@ -56,12 +54,11 @@ class PurchaseOrderFromPrTest extends PurchaseOrderTestCase
         ]);
 
         $this->actingInProject($buyer)->get(route('erp.purchase-orders.edit', $po))->assertOk()
-            ->assertSee('readonly tabindex="-1" title="Qty PO mengikuti qty PR" data-max="10"', false);
-        $update(11)->assertSessionHasErrors(['items.0.qty' => 'Qty PO Kabel harus sama dengan qty PR (10).']);
-        $update(8)->assertSessionHasErrors(['items.0.qty' => 'Qty PO Kabel harus sama dengan qty PR (10).']);
-        $this->assertEquals(10, $po->fresh()->items->first()->qty);
-        $update(10)->assertSessionHasNoErrors();
-        $this->assertEquals(10, $po->fresh()->items->first()->qty);
+            ->assertDontSee('readonly tabindex="-1"', false);
+        $update(8)->assertSessionHasNoErrors();
+        $this->assertEquals(8, $po->fresh()->items->first()->qty);
+        $update(11)->assertSessionHasNoErrors();
+        $this->assertEquals(11, $po->fresh()->items->first()->qty);
 
         // a PO line with no PR (made before PRs were required) stays editable
         PurchaseRequest::query()->delete();

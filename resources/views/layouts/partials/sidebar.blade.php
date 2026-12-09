@@ -21,12 +21,12 @@ $isAdminProject = $isSuperAdmin || $u?->canSeeMenu('work_items') || $u?->canSeeM
 $isLogistikRole = $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses');
 $isGA           = $isSuperAdmin || $u?->hasRole('general_affair') || ($u?->canSeeMenu('goods_receipts') && !$isLogistikRole) || $u?->canSeeMenu('vehicles');
 $isProcurement  = $isSuperAdmin || $u?->hasRole('procurement') || $u?->hasPermission('purchase_orders.create') || $u?->canSeeMenu('suppliers') || $u?->canSeeMenu('payment_terms');
-$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers');
+$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers') || $u?->canSeeMenu('supplier_credits');
 // Budget plans / department spending sit with Admin Project, or with Finance for finance people
 $budgetInFinance = !$isAdminProject && $isFinance;
 $canSeeBudgetPlans = $isSuperAdmin || $u?->canSeeMenu('annual_budget_plans');
 $canSeeDeptSpending = $isSuperAdmin || $u?->hasPermission('department_spending.view');
-$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses') || $u?->canSeeMenu('goods_issues');
+$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses') || $u?->canSeeMenu('goods_issues') || $u?->canSeeMenu('supplier_returns');
 $isHRIS         = $isSuperAdmin || $u?->canSeeMenu('departments') || $u?->canSeeMenu('employees') || $u?->canSeeMenu('hr_attendances') || $u?->canSeeMenu('hr_payroll');
 $isCEO          = $isSuperAdmin || $u?->hasRole('ceo');
 
@@ -110,10 +110,12 @@ $isFinanceOpen = request()->routeIs('erp.payment-advices.*')
     || request()->routeIs('erp.payment-advice-details.*')
     || request()->routeIs('erp.invoices.*')
     || request()->routeIs('erp.customers.*')
+    || request()->routeIs('erp.supplier-credits.*')
     || ($isBudgetRoute && $budgetInFinance);
 
 $isLogistikOpen = request()->routeIs('erp.stocks.*')
     || request()->routeIs('erp.goods-issues.*')
+    || request()->routeIs('erp.supplier-returns.*')
     || request()->routeIs('erp.warehouses.*')
     || (!$isGA && request()->routeIs('erp.goods-receipts.*'));
 
@@ -459,6 +461,14 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     </a>
                 </li>
                 @endif
+                @if($isSuperAdmin || $u?->canSeeMenu('supplier_credits'))
+                <li class="menu-item {{ request()->routeIs('erp.supplier-credits.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.supplier-credits.index') }}" class="menu-link">
+                        <i class="bx bx-wallet me-2"></i>
+                        <div class="text-truncate">Saldo Supplier</div>
+                    </a>
+                </li>
+                @endif
                 @if($isSuperAdmin || $u?->canSeeMenu('purchase_orders'))
                 <li class="menu-item {{ request()->routeIs('erp.purchase-orders.*') ? 'active' : '' }}">
                     <a href="{{ $rl('erp.purchase-orders.index') }}" class="menu-link">
@@ -508,6 +518,14 @@ $isSystemOpen = request()->routeIs('erp.users.*')
                     <a href="{{ $rl('erp.goods-issues.index') }}" class="menu-link">
                         <i class="bx bx-export me-2"></i>
                         <div class="text-truncate">Barang Keluar</div>
+                    </a>
+                </li>
+                @endif
+                @if($isSuperAdmin || $u?->canSeeMenu('supplier_returns'))
+                <li class="menu-item {{ request()->routeIs('erp.supplier-returns.*') ? 'active' : '' }}">
+                    <a href="{{ $rl('erp.supplier-returns.index') }}" class="menu-link">
+                        <i class="bx bx-undo me-2"></i>
+                        <div class="text-truncate">Retur ke Supplier</div>
                     </a>
                 </li>
                 @endif

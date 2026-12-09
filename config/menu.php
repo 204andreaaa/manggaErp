@@ -170,6 +170,22 @@ return [
             'permissions' => ['goods_issues.view', 'goods_issues.create', 'goods_issues.verify', 'goods_issues.delete'],
         ],
         [
+            'key'         => 'supplier_returns',
+            'label'       => 'Retur ke Supplier',
+            'route'       => 'erp.supplier-returns.index',
+            'group'       => 'inventory',
+            'icon'        => 'bx bx-undo',
+            'permissions' => ['supplier_returns.view', 'supplier_returns.create', 'supplier_returns.approve', 'supplier_returns.delete'],
+        ],
+        [
+            'key'         => 'supplier_credits',
+            'label'       => 'Saldo Supplier',
+            'route'       => 'erp.supplier-credits.index',
+            'group'       => 'finance',
+            'icon'        => 'bx bx-wallet',
+            'permissions' => ['supplier_credits.view', 'supplier_credits.manage'],
+        ],
+        [
             'key'         => 'warehouses',
             'label'       => 'Warehouses & Depo',
             'route'       => 'erp.warehouses.index',

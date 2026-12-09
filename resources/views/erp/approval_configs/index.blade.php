@@ -283,6 +283,29 @@
               @empty
                 <tr><td colspan="5" class="text-center text-muted py-3"><span class="badge bg-label-secondary me-2">Standar Gudang / Logistik</span> Penerimaan barang fisik dapat diverifikasi oleh staf Gudang / Logistik / GA / Superadmin. Tambahkan step di modal jika ingin menunjuk verifikator khusus.</td></tr>
               @endforelse
+
+              {{-- Retur ke Supplier approval --}}
+              @forelse($returnConfigs as $config)
+                <tr>
+                  <td><span class="badge bg-label-danger"><i class="bx bx-undo me-1"></i>Retur ke Supplier</span></td>
+                  <td class="fw-bold text-dark">{{ $config->name }}</td>
+                  <td>
+                    <span class="fw-bold text-dark">{{ $config->user->name ?? ($config->role->name ?? '-') }}</span>
+                    <div class="text-muted small">{{ $config->user->email ?? ($config->role ? 'Role: '.$config->role->name : '') }}</div>
+                  </td>
+                  <td><span class="badge bg-label-secondary">Retur barang GR ke supplier (stok keluar)</span></td>
+                  <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick='openConfigModal("edit", @json($config))'><i class="bx bx-edit-alt"></i></button>
+                    <form action="{{ route('erp.approval-configs.destroy', $config) }}" method="POST" class="d-inline" onsubmit="return confirm('Hapus approver retur ini?');">
+                      @csrf
+                      @method('DELETE')
+                      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bx bx-trash"></i></button>
+                    </form>
+                  </td>
+                </tr>
+              @empty
+                <tr><td colspan="5" class="text-center text-muted py-3"><span class="badge bg-label-secondary me-2">Retur ke Supplier</span> Belum ada approver khusus: retur di-approve oleh yang punya izin <code>supplier_returns.approve</code> (Head of Logistic) atau Superadmin.</td></tr>
+              @endforelse
             </tbody>
           </table>
         </div>
@@ -318,6 +341,7 @@
                 <optgroup label="Document Verifications">
                   <option value="po_verification">🛒 PO Procurement Verifier (Verifikasi PO)</option>
                   <option value="gr_verification">📦 GR Physical QC Verifier (Verifikasi Fisik Gudang)</option>
+                  <option value="supplier_return_approval">↩️ Approval Retur ke Supplier</option>
                 </optgroup>
               </select>
             </div>
@@ -435,7 +459,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function updateModalFields() {
         if (!recordTypeSelect) return;
         const selectedType = recordTypeSelect.value;
-        const isVerification = (selectedType === 'po_verification' || selectedType === 'gr_verification');
+        const isVerification = ['po_verification', 'gr_verification', 'supplier_return_approval'].includes(selectedType);
 
         if (isVerification) {
             if (levelInput) levelInput.value = 1;
@@ -446,6 +470,8 @@ document.addEventListener('DOMContentLoaded', function() {
             if (nameInput && (!nameInput.value || nameInput.value.includes('Approval') || nameInput.value.includes('Verifier'))) {
                 if (selectedType === 'po_verification') {
                     nameInput.value = 'Verifikasi Procurement PO';
+                } else if (selectedType === 'supplier_return_approval') {
+                    nameInput.value = 'Approval Retur ke Supplier';
                 } else if (selectedType === 'gr_verification') {
                     nameInput.value = 'Verifikasi Fisik Gudang (QC)';
                 }

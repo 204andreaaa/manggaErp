@@ -258,6 +258,17 @@
           <span class="badge bg-label-info"><i class="bx bx-info-circle me-1"></i>Excluding an item: Click X or set Qty PO to 0</span>
         </div>
 
+        @if(in_array($purchaseOrder->status, ['Submitted', 'Approved', 'Completed'], true))
+          @php $basisTotal = (float) ($purchaseOrder->status === 'Submitted' ? ($purchaseOrder->submitted_total ?? $purchaseOrder->total_po_amount_with_tax) : ($purchaseOrder->approved_total ?? $purchaseOrder->total_po_amount_with_tax)); @endphp
+          <div class="alert alert-warning small mb-3" id="revisionNotice" data-basis="{{ $basisTotal }}">
+            <i class="bx bx-revision me-1"></i>
+            PO ini berstatus <strong>{{ $purchaseOrder->status }}</strong>. Menyimpan perubahan dicatat sebagai <strong>Rev {{ (int) $purchaseOrder->revision_no + 1 }}</strong>.
+            Total {{ $purchaseOrder->status === 'Submitted' ? 'yang sedang diajukan' : 'terakhir yang di-approve' }}: <strong>Rp {{ number_format($basisTotal, 0, ',', '.') }}</strong>.
+            Kalau total baru <strong>lebih besar</strong>, PO diajukan ulang untuk approval dari level 1 (approval lama tetap di riwayat); kalau tidak, status tetap.
+            <div class="mt-1 fw-semibold" id="revisionVerdict"></div>
+          </div>
+        @endif
+
         <div class="table-responsive rounded-3 border">
           <table class="table table-hover align-middle mb-0" id="itemsTable">
             <thead class="bg-light">
@@ -268,7 +279,8 @@
                 <th style="width: 110px;">Qty PR</th>
                 <th style="width: 120px;">Qty PO</th>
                 <th style="width: 150px;">Unit Cost (Rp)</th>
-                <th style="width: 120px;">Tax (Rp)</th>
+                <th style="width: 100px;">PPN %</th>
+                <th style="width: 120px;" class="text-end">PPN (Rp)</th>
                 <th style="width: 160px;" class="text-end">Total Cost</th>
                 <th>Remarks</th>
                 <th style="width: 40px;" class="text-center">Action</th>
@@ -280,17 +292,22 @@
                   $rfItem = $poItem->requestFormItem;
                   $productName = $rfItem ? $rfItem->product_name : ($rfItem?->erpProduct?->name ?? '-');
                   $uomName = $poItem->uom ?: ($rfItem?->erpProduct?->uom?->uom_name ?: ($rfItem?->uom ?: '-'));
-                  $initTotal = ($poItem->qty * $poItem->unit_cost) + ($poItem->tax ?: 0);
-                  // the PO may order up to the PR qty (a PO made before PRs were required has none)
                   $prQty = $rfItem ? $rfItem->prQty() : 0;
+                  $received = $poItem->net_received_qty;
+                  // older lines have only a nominal tax: show it as a percentage of the line
+                  $lineBase = (float) $poItem->qty * (float) $poItem->unit_cost;
+                  $pct = $poItem->tax_percent !== null ? (float) $poItem->tax_percent : ($lineBase > 0 ? round((float) $poItem->tax / $lineBase * 100, 2) : 0);
                 @endphp
-                <tr data-row="{{ $idx }}">
+                <tr data-row="{{ $idx }}" data-received="{{ $received }}" data-name="{{ $productName }}">
                   <td>
                     <input type="hidden" name="items[{{ $idx }}][request_form_item_id]" value="{{ $poItem->request_form_item_id }}">
                     <span class="fw-semibold text-dark">{{ $rfItem ? $rfItem->rf_detail_no : '-' }}</span>
                   </td>
                   <td>
                     <div class="fw-bold text-dark">{{ $productName }}</div>
+                    @if($received > 0)
+                      <div class="small text-info">Sudah diterima (GR): {{ rtrim(rtrim(number_format($received, 2, ',', '.'), '0'), ',') }}</div>
+                    @endif
                   </td>
                   <td>
                     <span class="badge bg-label-secondary">{{ $uomName }}</span>
@@ -299,35 +316,60 @@
                     <span class="fw-semibold">{{ number_format($prQty > 0 ? $prQty : ($rfItem ? $rfItem->qty : $poItem->qty), 2, ',', '.') }}</span>
                   </td>
                   <td>
-                    @if($prQty > 0)
-                      {{-- Qty PO follows the PR and cannot be changed here --}}
-                      <input type="number" step="0.01" readonly tabindex="-1" title="Qty PO mengikuti qty PR" data-max="{{ $prQty }}" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold bg-light @error("items.$idx.qty") is-invalid @enderror" value="{{ $prQty }}">
-                    @else
-                      <input type="number" step="0.01" min="0" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold @error("items.$idx.qty") is-invalid @enderror" value="{{ old("items.$idx.qty", $poItem->qty) }}" oninput="calculateRow({{ $idx }})">
-                    @endif
+                    <input type="number" step="0.01" min="{{ $received > 0 ? $received : 0 }}" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold @error("items.$idx.qty") is-invalid @enderror" value="{{ old("items.$idx.qty", $poItem->qty) }}" oninput="calculateRow({{ $idx }})">
                     <div class="invalid-feedback qty-feedback">@error("items.$idx.qty"){{ $message }}@enderror</div>
                   </td>
                   <td>
                     <input type="number" step="0.01" name="items[{{ $idx }}][unit_cost]" class="form-control form-control-sm rounded-2 item-cost" value="{{ old("items.$idx.unit_cost", $poItem->unit_cost) }}" oninput="calculateRow({{ $idx }})">
                   </td>
                   <td>
-                    <input type="number" step="0.01" name="items[{{ $idx }}][tax]" class="form-control form-control-sm rounded-2 item-tax" value="{{ old("items.$idx.tax", $poItem->tax ?: 0) }}" oninput="calculateRow({{ $idx }})">
+                    <input type="number" step="0.01" min="0" max="100" name="items[{{ $idx }}][tax_percent]" class="form-control form-control-sm rounded-2 item-tax-percent" value="{{ old("items.$idx.tax_percent", $pct) }}" oninput="calculateRow({{ $idx }})">
+                  </td>
+                  <td class="text-end">
+                    <span class="row-tax text-muted">Rp 0</span>
                   </td>
                   <td class="text-end fw-bold text-primary">
-                    <span class="row-total">Rp {{ number_format($initTotal, 0, ',', '.') }}</span>
+                    <span class="row-total">Rp 0</span>
                   </td>
                   <td>
                     <input type="text" name="items[{{ $idx }}][remarks]" class="form-control form-control-sm rounded-2" value="{{ old("items.$idx.remarks", $poItem->remarks) }}" placeholder="Item note...">
                   </td>
                   <td class="text-center">
-                    <button type="button" class="btn btn-sm btn-icon btn-outline-danger border-0 rounded-circle" onclick="removeRow({{ $idx }})" title="Remove item">
-                      <i class="bx bx-trash"></i>
-                    </button>
+                    @if($received > 0)
+                      <span class="text-muted" title="Sudah ada GR, tidak bisa dihapus"><i class="bx bx-lock-alt"></i></span>
+                    @else
+                      <button type="button" class="btn btn-sm btn-icon btn-outline-danger border-0 rounded-circle" onclick="removeRow({{ $idx }})" title="Remove item">
+                        <i class="bx bx-trash"></i>
+                      </button>
+                    @endif
                   </td>
                 </tr>
               @endforeach
             </tbody>
+            <tfoot>
+              <tr class="bg-light">
+                <td colspan="8" class="text-end fw-bold">Total PO (termasuk PPN)</td>
+                <td class="text-end fw-bold text-primary"><span id="grandTotal">Rp 0</span></td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
           </table>
+        </div>
+
+        {{-- Lines of the same RF that are on no active PO (e.g. removed earlier) can be added back --}}
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+          <select id="addItemSelect" class="form-select form-select-sm" style="max-width: 420px;" @if($addableItems->isEmpty()) disabled @endif>
+            @if($addableItems->isEmpty())
+              <option value="">Tidak ada barang RF lain yang bisa ditambahkan</option>
+            @else
+              <option value="">-- Pilih barang dari RF untuk ditambahkan --</option>
+              @foreach($addableItems as $add)
+                @php $addPr = $add->prQty(); @endphp
+                <option value="{{ $add->id }}" data-detail="{{ $add->rf_detail_no }}" data-name="{{ $add->product_name }}" data-uom="{{ $add->erpProduct?->uom?->uom_name ?: '-' }}" data-qty="{{ $addPr > 0 ? $addPr : $add->qty }}" data-cost="{{ $add->actual_cost > 0 ? $add->actual_cost : $add->unit_cost }}">{{ $add->rf_detail_no }} - {{ $add->product_name }}</option>
+              @endforeach
+            @endif
+          </select>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddItem" onclick="addItemRow()" @if($addableItems->isEmpty()) disabled @endif><i class="bx bx-plus me-1"></i>Tambah Barang</button>
         </div>
       </div>
 
@@ -461,25 +503,81 @@
   function removeRow(idx) {
     const row = document.querySelector(`tr[data-row="${idx}"]`);
     if (row) {
+      // an added line goes back to the "Tambah Barang" list
+      const opt = document.querySelector(`#addItemSelect option[value="${row.dataset.rfItem}"]`);
+      if (opt) opt.hidden = false;
       row.remove();
     }
     checkPoQty();
   }
 
-  // Qty PO may not exceed the PR qty: the line turns red and Save is disabled.
+  let nextRowIdx = 1000;
+  function addItemRow() {
+    const select = document.getElementById('addItemSelect');
+    const opt = select.options[select.selectedIndex];
+    if (!opt || !opt.value) return;
+    const idx = nextRowIdx++;
+    const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const tr = document.createElement('tr');
+    tr.dataset.row = idx;
+    tr.dataset.received = 0;
+    tr.dataset.rfItem = opt.value;
+    tr.innerHTML = `
+      <td><input type="hidden" name="items[${idx}][request_form_item_id]" value="${esc(opt.value)}"><span class="fw-semibold text-dark">${esc(opt.dataset.detail)}</span></td>
+      <td><div class="fw-bold text-dark">${esc(opt.dataset.name)}</div><div class="small text-success">Ditambahkan</div></td>
+      <td><span class="badge bg-label-secondary">${esc(opt.dataset.uom)}</span></td>
+      <td><span class="fw-semibold">${Number(opt.dataset.qty).toLocaleString('id-ID', {minimumFractionDigits: 2})}</span></td>
+      <td><input type="number" step="0.01" min="0" name="items[${idx}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold" value="${esc(opt.dataset.qty)}" oninput="calculateRow(${idx})"><div class="invalid-feedback qty-feedback"></div></td>
+      <td><input type="number" step="0.01" name="items[${idx}][unit_cost]" class="form-control form-control-sm rounded-2 item-cost" value="${esc(opt.dataset.cost || 0)}" oninput="calculateRow(${idx})"></td>
+      <td><input type="number" step="0.01" min="0" max="100" name="items[${idx}][tax_percent]" class="form-control form-control-sm rounded-2 item-tax-percent" value="11" oninput="calculateRow(${idx})"></td>
+      <td class="text-end"><span class="row-tax text-muted">Rp 0</span></td>
+      <td class="text-end fw-bold text-primary"><span class="row-total">Rp 0</span></td>
+      <td><input type="text" name="items[${idx}][remarks]" class="form-control form-control-sm rounded-2" placeholder="Item note..."></td>
+      <td class="text-center"><button type="button" class="btn btn-sm btn-icon btn-outline-danger border-0 rounded-circle" onclick="removeRow(${idx})" title="Remove item"><i class="bx bx-trash"></i></button></td>`;
+    document.querySelector('#itemsTable tbody').appendChild(tr);
+    opt.hidden = true;
+    select.value = '';
+    calculateRow(idx);
+  }
+
+  const fmtRp = (v) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v);
+
+  // A line already received (GR) cannot go under what was received. Save needs one line with qty > 0.
+  // Also shows the grand total and whether this revision needs a new approval round.
   function checkPoQty() {
     let bad = false;
-    document.querySelectorAll('tr[data-row] .item-qty').forEach((input) => {
-      const max = parseFloat(input.dataset.max);
+    let any = false;
+    let grand = 0;
+    document.querySelectorAll('tr[data-row]').forEach((row) => {
+      const input = row.querySelector('.item-qty');
       const qty = parseFloat(input.value) || 0;
-      const over = !isNaN(max) && qty > max + 0.00001;
-      input.classList.toggle('is-invalid', over);
-      const fb = input.parentElement.querySelector('.qty-feedback');
-      if (fb && over) fb.textContent = 'Melebihi qty PR (maksimal ' + max.toLocaleString('id-ID') + ').';
-      if (over) bad = true;
+      const received = parseFloat(row.dataset.received) || 0;
+      const under = received > 0 && qty + 0.00001 < received;
+      input.classList.toggle('is-invalid', under);
+      const fb = row.querySelector('.qty-feedback');
+      if (fb && under) fb.textContent = 'Tidak boleh kurang dari yang sudah diterima (' + received.toLocaleString('id-ID') + '). Buat Retur dulu.';
+      if (under) bad = true;
+      if (qty > 0) any = true;
+      const cost = parseFloat(row.querySelector('.item-cost').value) || 0;
+      const pct = parseFloat(row.querySelector('.item-tax-percent').value) || 0;
+      grand += qty > 0 ? qty * cost + Math.round(qty * cost * pct / 100) : 0;
     });
+    const gt = document.getElementById('grandTotal');
+    if (gt) gt.textContent = fmtRp(grand);
+    const notice = document.getElementById('revisionNotice');
+    if (notice) {
+      const basis = parseFloat(notice.dataset.basis) || 0;
+      const verdict = document.getElementById('revisionVerdict');
+      if (grand > basis + 0.5) {
+        verdict.className = 'mt-1 fw-semibold text-danger';
+        verdict.textContent = 'Total baru ' + fmtRp(grand) + ' lebih besar: PO akan diajukan ulang untuk approval.';
+      } else {
+        verdict.className = 'mt-1 fw-semibold text-success';
+        verdict.textContent = 'Total baru ' + fmtRp(grand) + ': tidak perlu approval ulang.';
+      }
+    }
     const btn = document.getElementById('btnSubmit');
-    if (btn) btn.disabled = bad;
+    if (btn) btn.disabled = bad || !any;
   }
 
   function calculateRow(idx) {
@@ -489,14 +587,11 @@
 
     const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
     const cost = parseFloat(row.querySelector('.item-cost').value) || 0;
-    const tax = parseFloat(row.querySelector('.item-tax').value) || 0;
-
-    const total = (qty * cost) + tax;
-    row.querySelector('.row-total').textContent = new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      minimumFractionDigits: 0
-    }).format(total);
+    const pct = parseFloat(row.querySelector('.item-tax-percent').value) || 0;
+    // PPN = qty x unit cost x PPN%, rounded to the rupiah (same as the server)
+    const tax = Math.round(qty * cost * pct / 100);
+    row.querySelector('.row-tax').textContent = fmtRp(tax);
+    row.querySelector('.row-total').textContent = fmtRp((qty * cost) + tax);
   }
 
   // Calculate all rows on load

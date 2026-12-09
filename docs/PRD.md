@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.32 |
+| **Versi PRD** | 1.33 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -270,9 +270,9 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - Oleh procurement, superadmin, atau `purchase_orders.create`.
 - **PO dibuat dari PR:** RF tanpa PR tidak punya tombol Create PO, tidak muncul sebagai "RF Siap Diproses PO" di lonceng procurement, dan membuka form PO-nya dikembalikan dengan pesan "Buat PR dulu…".
 - Hanya item RF yang **ada di PR** dan belum ada di PO aktif (non-Cancelled) yang bisa dipilih.
-- **Qty PO = qty PR dan tidak bisa diubah:** kolom Qty PO terisi qty PR (kolom "Qty PR") dan terkunci (readonly), baik di buat maupun edit PO. Yang bisa diubah per baris: harga, tax, remarks, atau baris dihapus dari PO. Server menolak qty yang berbeda ("Qty PO … harus sama dengan qty PR (…)") dan baris yang tidak ada di PR ("… belum ada di PR"). Baris PO lama yang tidak punya PR tetap bisa diubah qty-nya.
+- **Qty PO bebas:** kolom Qty PO terisi qty PR (kolom "Qty PR") dan **boleh diubah**, lebih kecil atau lebih besar dari PR/RF (yang menjaga tetap budget: PO Project ditolak saat submit bila Budget Plan Detail tidak cukup). Server menolak baris yang tidak ada di PR ("… belum ada di PR"). Minimal satu baris dengan qty > 0.
 - Field: supplier (wajib; alamat, rekening, transfer to, payment terms terisi otomatis), gudang tujuan, contact person, tanggal (wajib), ETA, metode bayar (Bank Transfer/Cash/COD), payment terms, invoice to / attention to (default nama legal PT perusahaan tempat PO dibuat, dan "Finance <nama PT>"), tanda tangan (user role CEO), deskripsi, lampiran.
-- Item: qty, harga satuan, pajak (nominal per baris), remark. Baris qty 0 diabaikan.
+- Item: qty, harga satuan, **PPN % per baris** (default 11, boleh 0; nominal PPN = qty × harga × PPN%, dibulatkan ke rupiah, dihitung server), remark. Baris qty 0 diabaikan. Baris PO lama yang hanya punya nominal pajak tampil di form edit sebagai persen (nominal ÷ qty × harga).
 - Total: `total_po_amount` = Σ qty × harga; `tax` = Σ pajak; `total_po_amount_with_tax` = jumlah keduanya.
 - Jenis biaya PO disalin dari RF.
 
@@ -280,7 +280,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 | Aksi | Siapa | Syarat dan efek |
 |---|---|---|
-| Edit | Procurement/superadmin/`purchase_orders.update` | Hanya Draft/Rejected. Status kembali Draft, verifikasi direset. Baris harus dari RF PO itu sendiri dan tidak boleh sudah ada di PO aktif lain. Baris qty 0 tidak disimpan. Item RF yang dibuang dari PO kembali *Requested*, yang ada di PO jadi *Ordered* |
+| Edit | Procurement/superadmin/`purchase_orders.update` | **Draft, Rejected, Submitted, Approved, Completed** (bukan Cancelled). Draft/Rejected: status kembali Draft, verifikasi direset. Submitted/Approved/Completed: lihat **Revisi PO** di bawah. Baris harus dari RF PO itu sendiri dan tidak boleh sudah ada di PO aktif lain; barang bisa dihapus dan **ditambah lagi** (tombol "+ Tambah Barang": barang RF yang ada di PR dan tidak ada di PO aktif mana pun). Baris diperbarui di tempat (GR dan booking budget tetap menunjuk baris yang sama). Item RF yang dibuang dari PO kembali *Requested*, yang ada di PO jadi *Ordered* |
 | Verifikasi | User di konfigurasi `po_verification`, atau superadmin. Tanpa konfigurasi: role procurement atau permission `purchase_orders.verify` | Bila konfigurasi ini ada, **PO wajib diverifikasi sebelum submit** |
 | Submit | Procurement/admin/superadmin | Draft/Rejected. **PO Project: sisa Budget Plan Detail dicek dan dipesan (booking); bila tidak cukup atau Plan Detail belum ada, submit ditolak dengan pesannya.** Membuat putaran approval dari konfigurasi `purchase_order` (cocok jenis RF dan total + pajak). Bila tidak ada konfigurasi: ≤ Rp1.000.000 di-approve procurement, di atasnya CEO |
 | Approve | Approver yang ditunjuk / role / superadmin | Pembuat PO tidak boleh approve sendiri. Approve terakhir → sisa Budget Plan Detail dicek ulang (bila plan diturunkan sementara itu, approve ditolak) → **Approved**: booking jadi realisasi, buat Payment Advice otomatis, perbarui harga beli produk |
@@ -288,6 +288,14 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 | Cancel | Superadmin | Ditolak bila sudah ada GR atau ada termin yang sudah diproses/dibayar. Efek: PA dan termin → Cancelled, **budget Plan Detail kembali**, item RF → Requested |
 | Unlock | Superadmin | Ditolak bila ada GR Received atau pembayaran. Efek: budget Plan Detail kembali, approval dan PA dihapus, status → Draft |
 | Hapus | Superadmin | **Hanya PO Draft yang belum pernah diajukan** (belum ada approval, GR, atau Payment Advice). PO lain harus di-Cancel; tombol Delete tidak muncul. Efek: PO dan itemnya dihapus, item RF → Requested |
+
+**Revisi PO (edit setelah diajukan)**
+- Berlaku untuk PO **Submitted, Approved, Completed**; tombol "Edit / Revisi" di halaman PO. Setiap simpan yang mengubah sesuatu dicatat sebagai **Rev 1, Rev 2, …** (siapa, kapan, total sebelum → sesudah, perubahan header dan per barang) di kotak **Riwayat Revisi PO**; nomor Rev tampil di halaman PO dan di cetakan ("PO-… (Rev N)"). Simpan tanpa perubahan tidak membuat revisi.
+- **Patokan:** total PO termasuk PPN dibanding total **terakhir yang di-approve** (`approved_total`, diisi saat approve terakhir) untuk PO Approved/Completed, atau total **yang sedang diajukan** (`submitted_total`, diisi saat submit) untuk PO Submitted. Form edit menampilkan patokan ini dan langsung memberi tahu apakah total baru perlu approval ulang.
+- **Total tidak naik:** status tetap. PO Submitted: approval yang sudah diberikan tetap sah, langkah berikutnya lanjut. PO Approved/Completed: budget, harga beli produk dan termin pembayaran mengikuti angka baru (lihat §6.2), tanpa approval ulang. Patokan tetap total yang di-approve (turun lalu naik lagi masih tanpa approval selama ≤ patokan).
+- **Total naik:** PO langsung diajukan ulang: **putaran approval baru dari level 1** (baris "Revisi Rev N: total PO naik dari X ke Y" di riwayat), langkah yang masih terbuka di putaran lama → Cancelled, **approval lama tetap tersimpan** sebagai putaran sebelumnya. Status → Submitted. Selama menunggu: GR baru tidak bisa dibuat (GR hanya dari PO Approved/Completed) dan termin PO itu tidak bisa diajukan, di-approve atau ditandai dibayar. Setelah approve terakhir: `approved_total` = total baru dan termin mengikuti.
+- **Batas karena barang sudah diterima:** qty tidak boleh di bawah qty yang sudah diterima di GR (bersih setelah retur), dan barang yang sudah ada GR-nya tidak bisa dihapus dari PO ("…buat Retur dulu"). Supplier tidak bisa diganti bila PO sudah punya GR atau termin yang diproses.
+- **Budget:** PO Project memesan ulang Budget Plan Detail sesuai baris baru; bila tidak cukup, revisi ditolak. PO yang dari awal tidak memegang Plan Detail (di-approve sebelum aturan budget, atau baris tanpa WID) direvisi tanpa cek budget.
 
 **Budget PO Project (Budget Plan Detail)**
 - Tiap baris PO memotong satu **Budget Plan Detail**: WID + Area / Jenis Pekerjaan / Sub Jenis dari item RF → Annual Plan; **bulan tanggal PO** → Monthly Plan; **jenis biaya RF** → detail (direct diutamakan, indirect bila jenis itu hanya ada indirect). Item RF lama tanpa area memakai Annual Plan WID itu bila di tahun tersebut hanya ada satu.
@@ -312,6 +320,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Efek Received:** stok bertambah (hanya produk fisik), item RF yang sudah penuh → Completed, flag GR di PO diperbarui, cek aturan Completed PO.
 - **Hapus GR:** superadmin, **hanya GR yang masih Recorded** (belum diverifikasi). GR Received tetap tercatat dan tidak bisa dihapus (tombol tidak muncul). Setelah GR Recorded dihapus: flag GR PO dihitung ulang; PO Completed hanya turun ke Approved bila tidak lagi diterima penuh dan lunas.
 - **Cetak GR** tersedia; kopnya dari identitas PT perusahaan aktif.
+- **Retur:** GR Received punya tombol **Retur ke Supplier** (`supplier_returns.create`); tabel barang GR menampilkan kolom **Diretur** dan qty bersih (lihat §5.5.2). Qty diterima PO = diterima di GR − retur yang sudah di-approve.
 
 ### 5.5 Stok
 - Stok disimpan per **produk + gudang + supplier**.
@@ -319,7 +328,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Status stok** memakai **Min. Stok** dari master Produk dan dicek **per baris** (produk + gudang + supplier), jadi terlihat stok dari supplier mana yang kurang: *Out of Stock* bila qty ≤ 0, *Low Stock* bila qty ≤ Min. Stok, selain itu *In Stock*. Produk tanpa Min. Stok hanya bisa *In Stock* / *Out of Stock*. Angka minimum ditampilkan di bawah status.
 - UOM yang tampil adalah UOM di master Produk (bukan UOM PO); mengganti UOM produk tidak mengonversi qty yang sudah ada.
 - Penerimaan bertahap: setiap GR punya status sendiri; stok bertambah per GR saat GR itu diverifikasi. GR yang masih Recorded sudah mengurangi sisa qty PO tetapi belum menambah stok.
-- Stok bertambah dari GR Received dan Pengembalian yang diverifikasi, berkurang dari Barang Keluar yang diverifikasi. Perintah `erp:sync-stocks` membangun ulang stok dari GR Received lalu memutar ulang Barang Keluar dan Pengembalian yang sudah diverifikasi. **Belum ada penyesuaian manual / stock opname** (direncanakan).
+- Stok bertambah dari GR Received dan Pengembalian yang diverifikasi, berkurang dari Barang Keluar yang diverifikasi dan **Retur ke Supplier yang di-approve**. Perintah `erp:sync-stocks` membangun ulang stok dari GR Received lalu memutar ulang Barang Keluar, Pengembalian dan Retur ke Supplier yang sudah diverifikasi / di-approve. **Belum ada penyesuaian manual / stock opname** (direncanakan).
 
 #### 5.5.1 Barang Keluar & Pengembalian
 **Tujuan:** mencatat barang yang dikirim dari gudang ke lapangan (WID, lokasi), sisa yang dikembalikan, dan pemakaian per WID.
@@ -332,6 +341,16 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Pemakaian:** terpakai = qty keluar − qty kembali yang sudah diverifikasi; barang yang tidak kembali dianggap terpakai di lokasi itu. Ditampilkan di halaman Barang Keluar dan di daftar terkait **Material Gudang** pada halaman WID, Sub Project dan Budget Parent.
 - Tidak memotong budget lagi (budget sudah terpotong saat PO).
 - **Akses default:** Head of Logistic view/create/verify/delete; Logistik view/create; keduanya mendapat menunya. Role lain bisa diberi `goods_issues.*` dari menu Role.
+
+#### 5.5.2 Retur ke Supplier
+**Tujuan:** mencatat barang dari GR yang dikembalikan ke supplier (rusak, salah spek, kelebihan, dll.) sehingga stok, GR dan PO ikut benar.
+- **Menu:** Logistik & Gudang → **Retur ke Supplier** (`supplier_returns.view`). Dibuat dari halaman **GR Received** (tombol Retur ke Supplier, `supplier_returns.create`). Nomor `RS-YYYY-MM-NNNNN`.
+- **Field:** tanggal, **alasan** (Rusak / Salah spesifikasi / Kelebihan kirim / Kualitas tidak sesuai / Lainnya), **tindak lanjut**, catatan, foto/lampiran; per barang GR: qty retur (≤ diterima di GR − retur lain yang sudah di-approve atau masih menunggu), keterangan.
+- **Tindak lanjut:** **Ganti barang** (qty PO tetap; sisa qty PO terbuka lagi dan barang pengganti diterima lewat GR baru) atau **Kurangi PO** (qty baris PO turun sebanyak yang diretur, PPN dihitung ulang, total PO turun; dicatat sebagai revisi PO dengan sumber "Retur RS-…", tanpa approval ulang; termin menyesuaikan dan lebih bayar menjadi Saldo Supplier, §6.2.1).
+- **Status:** **Recorded** (menunggu approval) → **Returned** (di-approve) atau **Rejected** (ditolak, alasan wajib). Hapus hanya selagi Recorded (pembuat atau `supplier_returns.delete`).
+- **Approval (satu langkah):** user/role di Approval Config jenis `supplier_return_approval`; bila tidak dikonfigurasi, yang punya `supplier_returns.approve` (Head of Logistic); superadmin selalu bisa.
+- **Efek approve:** stok baris produk + gudang GR + supplier PO berkurang (hanya produk fisik; ditolak bila stok tinggal kurang, misalnya barangnya sudah dikeluarkan lewat Barang Keluar); qty diterima baris PO turun; flag GR PO dihitung ulang (PO Completed bisa kembali Approved); item RF yang belum terpenuhi → Ordered.
+- **Akses default:** Head of Logistic view/create/approve/delete; Logistik view/create; Procurement, Finance, CEO view.
 
 ### 5.6 Pengeluaran Departemen
 **Tujuan:** mencatat (bukan membatasi) pengeluaran RF/PO Non Project per departemen.
@@ -407,13 +426,28 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 | Update invoice | Finance/superadmin | No invoice wajib; lampiran pdf/jpg/png maks 10 MB |
 | Submit termin | Finance/superadmin | No invoice wajib (bukan "-"); **termin sebelumnya harus sudah Approved**; approval dari konfigurasi `payment_advice` sesuai nominal; bila tidak ada konfigurasi, Finance atau CEO yang approve |
 | Approve / Reject | Approver yang ditunjuk, role, atau superadmin | Pemilik PA tidak boleh approve sendiri |
-| Tandai dibayar | Finance/superadmin | Termin harus Approved; bukti bayar opsional |
+| Tandai dibayar | Finance/superadmin | Termin harus Approved; bukti bayar opsional. Opsional **Potong dari Saldo Supplier**: pilih saldo terbuka supplier yang sama dan nominal (≤ sisa saldo dan ≤ nominal termin); termin mencatat potongan dan nominal yang ditransfer, saldo berkurang (§6.2.1) |
 
 **Status termin:** Draft → Submitted → Approved → (dibayar), atau Rejected (bisa diajukan ulang) / Cancelled.
 
 **Penutupan:** PA **closed/Completed** saat outstanding = 0 dan semua termin aktif sudah dibayar. Saat itu `payment_closed` PO = true dan aturan Completed PO dicek.
 
 **Hapus PA:** superadmin.
+
+**Termin mengikuti revisi PO** (PO Approved/Completed yang direvisi tanpa approval ulang, atau setelah approval ulang selesai):
+- Termin yang sudah dibayar atau sedang diproses (Submitted/Approved belum dibayar) **tetap**. Sisa total PO dibagi ke termin yang belum diproses (Draft/Rejected) sebanding nominalnya; bila tidak ada lagi termin seperti itu dan total naik, dibuat termin **"Penyesuaian Rev N"** untuk selisihnya. Total PA ikut total PO.
+- Total turun di bawah termin yang sedang diproses: revisi ditolak ("selesaikan atau tolak dulu termin yang sedang diproses").
+- Total turun di bawah yang **sudah dibayar**: termin yang belum diproses dibatalkan (Cancelled) dan selisih lebih bayar menjadi **Saldo Supplier** (§6.2.1). Bila kemudian total naik lagi, saldo yang masih terbuka dikurangi dulu (saldo yang sudah di-refund/dipotong tidak bisa diambil kembali; kenaikan sebesar itu ditolak).
+- PA yang sudah Completed dibuka lagi (Approved) dan `payment_closed` PO kembali false bila masih ada yang harus dibayar.
+
+### 6.2.1 Saldo Supplier (lebih bayar)
+- **Muncul otomatis** saat total PO turun (revisi atau retur "Kurangi PO") di bawah yang sudah dibayar ke supplier. Satu saldo per kejadian: supplier, PO asal, sumber ("Lebih bayar PO … (Rev N)"), nominal, sisa, status **Open/Closed**.
+- **Menu:** Finance → **Saldo Supplier** (`supplier_credits.view`): daftar (filter status/supplier, total saldo terbuka) dan detail dengan riwayat penyelesaian.
+- **Refund** (`supplier_credits.manage`): supplier transfer balik; dicatat nominal (≤ sisa), tanggal, rekening/referensi, bukti, catatan.
+- **Potong ke PO berikutnya** (`supplier_credits.manage`): saat Mark as Paid termin PO lain dari supplier yang sama (lihat tabel termin).
+- Sisa 0 → **Closed**.
+- **Akses default:** Head of Finance dan Finance view/manage; Procurement dan CEO view.
+
 
 ### 6.3 Invoice (tagihan ke customer)
 **Tujuan:** mencatat tagihan perusahaan (PT tenant yang sedang dibuka — tidak dipilih per invoice) ke customer (piutang, uang masuk) beserta pembayarannya, dengan rincian per WID. Meniru objek "Invoice" di Salesforce. Tanpa approval.
@@ -579,7 +613,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 | Jenis | Tipe |
 |---|---|
 | `request_form`, `purchase_order`, `payment_advice`, `advance_request`, `expense_declaration` | Bertingkat (level 1, 2, 3…) |
-| `po_verification`, `gr_verification` | Satu langkah, satu konfigurasi per jenis |
+| `po_verification`, `gr_verification`, `supplier_return_approval` (approval Retur ke Supplier) | Satu langkah, satu konfigurasi per jenis |
 
 - Field: jenis, level, nama langkah, **approver**: user tertentu (wajib, satu orang) **atau "KAM Customer"**, nominal min/maks (opsional), project/non-project/semua.
 - **KAM Customer** (hanya RF, PO, Kasbon, Expense Declaration): langkah itu otomatis ditujukan ke **KAM customer** dokumennya — RF lewat Sub Project di header (RF lama: WID baris), PO lewat RF-nya, kasbon/deklarasi lewat WID → Sub Project → Customer. Customer belum punya KAM (atau code project belum punya customer) → langkah ditujukan ke **role admin** (superadmin tetap bisa override). Dokumen **Non Project** melewati langkah KAM. Notifikasi dikirim ke KAM-nya.
@@ -835,8 +869,8 @@ Permission disimpan sebagai daftar di setiap role. `superadmin` dan `admin` sela
 | Request Form | `request_forms.view/create/update/delete/submit/approve/reject/create_pr/delete_pr` |
 | Purchase Order | `purchase_orders.view/create/update/delete/verify/submit/approve/reject/print` (`po.verify` lama tetap berlaku sebagai `purchase_orders.verify`) |
 | Goods Receipt | `goods_receipts.view/create/update/delete/verify/print` |
-| Payment | `payment_advices.view/update/delete`; `payment_advice_details.view/update_invoice/submit/approve/reject/mark_paid`; `payment_terms.*`; `invoices.view/create/update/delete` (tagihan ke customer) |
-| Gudang | `stocks.view/adjust`; `goods_issues.view/create/verify/delete` (Barang Keluar & Pengembalian); `warehouses.*` |
+| Payment | `payment_advices.view/update/delete`; `payment_advice_details.view/update_invoice/submit/approve/reject/mark_paid`; `payment_terms.*`; `invoices.view/create/update/delete` (tagihan ke customer); `supplier_credits.view/manage` (Saldo Supplier) |
+| Gudang | `stocks.view/adjust`; `goods_issues.view/create/verify/delete` (Barang Keluar & Pengembalian); `supplier_returns.view/create/approve/delete` (Retur ke Supplier); `warehouses.*` |
 | Kendaraan | `vehicles.view/create/update/delete` |
 | Customer | `customers.view/create/update/delete` |
 | Anggaran Departemen | `department_budgets.manage` (isi anggaran departemen sendiri) |
@@ -876,10 +910,10 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 |---|---|---|
 | superadmin, admin | Semua | Semua |
 | head_project, admin_project (staff: project_manager, project_coordinator, staff_project) | Budget Parent / Sub Project / WID penuh; Budget Plan view/create; kasbon dan expense view/create; RF update; lihat PO, GR, invoice, produk, customer | WID, Sub Project, Budget Parent, Budget Plans, Kasbon, Expense, PO, Produk |
-| head_procurement (staff: procurement) | RF update/approve/reject; PO penuh; GR view/print; supplier dan payment terms penuh; produk penuh + export; stocks.view | PO, Supplier, Payment Terms, Produk dan atributnya |
-| head_logistic (staff: logistik) | Buat/hapus PR; PO view/print; GR penuh; stok view/adjust; Barang Keluar penuh (staff: view/create); gudang penuh; lihat supplier dan produk | PO, GR, Stok, Barang Keluar, Gudang, Produk, UOM |
+| head_procurement (staff: procurement) | RF update/approve/reject; PO penuh; GR view/print; supplier dan payment terms penuh; produk penuh + export; stocks.view; lihat Retur ke Supplier dan Saldo Supplier | PO, Supplier, Payment Terms, Produk dan atributnya |
+| head_logistic (staff: logistik) | Buat/hapus PR; PO view/print; GR penuh; stok view/adjust; Barang Keluar penuh (staff: view/create); Retur ke Supplier penuh (staff: view/create); gudang penuh; lihat supplier dan produk | PO, GR, Stok, Barang Keluar, Retur ke Supplier, Gudang, Produk, UOM |
 | general_affair | RF update; PO view/print; GR view/create/update/verify/print; products.view; kendaraan penuh | PO, GR, Produk, Kendaraan |
-| head_finance (staff: finance) | PO view/print; PA view/update/delete; semua permission termin; invoice penuh; customer penuh (staff tanpa hapus); kasbon view/approve/pay; expense view/approve; Budget Plan view; Pengeluaran Departemen; lihat GR, supplier, payment terms, budget project | PO, Invoice, Customer, PA, Kasbon, Expense, Budget Plans, Pengeluaran Departemen |
+| head_finance (staff: finance) | PO view/print; PA view/update/delete; semua permission termin; invoice penuh; customer penuh (staff tanpa hapus); kasbon view/approve/pay; expense view/approve; Budget Plan view; Pengeluaran Departemen; lihat GR, supplier, payment terms, budget project; Saldo Supplier view/manage; lihat Retur ke Supplier | PO, Invoice, Customer, PA, Saldo Supplier, Kasbon, Expense, Budget Plans, Pengeluaran Departemen |
 | head_hr (staff: hrd) | Departemen, karyawan, absensi, payroll penuh | Departemen, Karyawan, Absensi, Payroll |
 | ceo | Lihat semua modul bisnis (termasuk customer); approve/reject RF, PO, termin, kasbon, expense; tandai termin lunas; approval_configs.view | Semua modul bisnis (tanpa absensi, payroll, sistem selain Approval Config) |
 
@@ -896,6 +930,7 @@ Sumbernya satu: `Database\Seeders\Launch\RolePermissionSeeder` (dipakai `LaunchS
 | Purchase Order | `PO-YYYY-NNNNN` | Tahunan |
 | Goods Receipt | `GR-YYYY-MM-NNNNN` (mulai 35150) | Bulanan |
 | Barang Keluar / Pengembalian | `BK-YYYY-MM-NNNNN` / `PB-YYYY-MM-NNNNN` | Bulanan |
+| Retur ke Supplier | `RS-YYYY-MM-NNNNN` | Bulanan |
 | Payment Advice otomatis | `PA-YYYY-MM-DD-{acak 5 digit}`; termin `SID-YYYY-MM-DD-{acak}` | — |
 | Payment Advice manual | `SI{YYYY-MM}-NNNNN`; termin `SID-{YYYY-MM}-NNNNN` | Bulanan |
 | WID | `WID-{kode sub project}-NNN` | Per sub project |
@@ -935,7 +970,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-09: **509 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-10: **520 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -956,6 +991,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-10 | 1.33 | **Revisi PO, Retur ke Supplier, Saldo Supplier.** Qty PO bebas lagi (kunci qty v1.32 dicabut), PPN % per baris (nominal dihitung server). PO bisa diedit saat Submitted/Approved/Completed sebagai revisi (Rev N, riwayat perubahan, "Rev N" di cetakan): total ≤ total terakhir yang di-approve/diajukan = status tetap, total naik = putaran approval baru dari level 1 dengan approval lama tetap di riwayat; termin dan GR ditahan selama approval ulang; barang bisa dihapus dan ditambah lagi; qty tidak boleh di bawah yang sudah diterima. Termin yang belum diproses mengikuti total baru, termin "Penyesuaian" bila perlu. **Retur ke Supplier** (§5.5.2, RS-, dari GR Received, satu approval `supplier_return_approval`/`supplier_returns.approve`): stok keluar, qty diterima PO turun, pilihan Ganti barang atau Kurangi PO. **Saldo Supplier** (§6.2.1): lebih bayar karena PO turun di bawah yang sudah dibayar, ditutup dengan refund atau dipotong saat Mark as Paid termin PO lain. Permission `supplier_returns.*` dan `supplier_credits.*` lewat migrasi master; `erp:sync-stocks` dan `erp:reset-test-data` ikut tabel baru. |
 | 2026-12-09 | 1.32 | **PO dan TOP:** qty PO sekarang terkunci = qty PR (readonly di buat/edit PO, server menolak qty berbeda; sebelumnya boleh lebih kecil). Cetakan PO menampilkan kolom TAX per baris dan baris TAX di ringkasan (sebelumnya tax tidak tertulis; TOTAL PRICE per baris diam-diam sudah termasuk tax sehingga tidak cocok dengan SUB TOTAL). Edit TOP diperbaiki: modal edit ada di dalam tabel sehingga browser memindahkan form-nya, jadwal termin tidak tampil, dan menyimpan dengan Active tercentang ditolak validasi (terkirim "on"). Kini modal di luar tabel dan Active mengirim 0/1. |
 | 2026-12-09 | 1.31 | **PR dan PO:** satu RF hanya satu PR (PR kedua ditolak; tombol Create PR hilang). Qty PR maksimal qty RF (isian merah + tombol mati, server menolak); bila kurang, sisanya tidak diajukan/tidak dibeli dan ditandai di modal PR dan detail PR. PR tidak bisa dihapus selama ada PO aktif. PO hanya bisa dibuat dari RF yang punya PR, hanya untuk baris di PR, qty awal = qty PR dan maksimal qty PR (create dan edit; baris PO lama tanpa PR tidak dibatasi). Sebelumnya qty PR/PO tidak dibatasi dan form PO hanya membaca PR pertama. |
 | 2026-12-09 | 1.30 | **RF:** tombol **Edit** per baris item di halaman Buat/Ubah RF (sebelumnya hanya hapus, jadi RF yang ditolak tidak bisa dikoreksi per baris). Riwayat approval: putaran yang ditolak berhenti di langkah yang menolak, langkah sesudahnya tidak ditampilkan (semua dokumen dengan riwayat putaran). Notifikasi approval RF: membuka RF menandai dibaca notifikasinya; approve/reject menandai dibaca notifikasi pelaku dan "menunggu persetujuan" RF itu; daftar tugas "RF menunggu approval" superadmin kini hanya RF yang menunggu dia. |

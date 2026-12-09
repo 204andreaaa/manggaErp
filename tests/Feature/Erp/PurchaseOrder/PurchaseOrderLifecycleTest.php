@@ -117,29 +117,6 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         ]))->assertSessionHas('error');
     }
 
-    public function test_submitted_po_cannot_be_edited_and_staff_cannot_edit_at_all(): void
-    {
-        $po = $this->draftPo();
-        $original = $po->total_po_amount_with_tax;
-
-        $this->actingInProject($this->makeUser('staff'));
-        $this->get(route('erp.purchase-orders.edit', $po))->assertForbidden();
-        $this->put(route('erp.purchase-orders.update', $po), $this->updatePayload([
-            ['request_form_item_id' => $this->rf->items[0]->id, 'qty' => 1, 'unit_cost' => 1, 'tax' => 0],
-        ]))->assertForbidden();
-
-        $this->actingInProject($this->buyer)->post(route('erp.purchase-orders.submit', $po));
-        $this->get(route('erp.purchase-orders.edit', $po))->assertRedirect(route('erp.purchase-orders.show', $po));
-        $this->put(route('erp.purchase-orders.update', $po), $this->updatePayload([
-            ['request_form_item_id' => $this->rf->items[0]->id, 'qty' => 1, 'unit_cost' => 1, 'tax' => 0],
-        ]))->assertSessionHas('error');
-
-        $po->refresh();
-        $this->assertSame('Submitted', $po->status);
-        $this->assertEquals($original, $po->total_po_amount_with_tax);
-        $this->assertCount(2, $po->items);
-    }
-
     public function test_cancelling_an_approved_po_gives_its_plan_detail_budget_back(): void
     {
         $po = $this->approvedPo();

@@ -66,6 +66,12 @@
         <i class="bx bx-arrow-back me-1"></i>Back to PO
       </a>
 
+      {{-- Retur ke Supplier: from a received GR, by whoever may create returns --}}
+      @if($goodsReceipt->status === 'Received' && auth()->user()->hasPermission('supplier_returns.create') && $goodsReceipt->purchaseOrder?->status !== 'Cancelled')
+        <a href="{{ route('erp.supplier-returns.create', $goodsReceipt) }}" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+          <i class="bx bx-undo me-1"></i>Retur ke Supplier
+        </a>
+      @endif
       <a href="{{ route('erp.goods-receipts.print', $goodsReceipt) }}" target="_blank" class="btn btn-outline-primary btn-sm rounded-pill px-3">
         <i class="bx bx-printer me-1"></i>Print GR
       </a>
@@ -332,6 +338,7 @@
                 <th>Product Model</th>
                 <th class="text-end">Delivered Qty</th>
                 <th class="text-end">Received Qty</th>
+                <th class="text-end">Diretur</th>
                 <th>Remarks</th>
               </tr>
             </thead>
@@ -364,13 +371,18 @@
                   <td class="text-end fw-bold text-success">
                     {{ number_format($recQty, 2, ',', '.') }}
                   </td>
+                  @php $returnedQty = \App\Models\Erp\ErpSupplierReturnItem::returnedOfGrItem((int) $item->id); @endphp
+                  <td class="text-end fw-bold {{ $returnedQty > 0 ? 'text-danger' : 'text-muted' }}">
+                    {{ number_format($returnedQty, 2, ',', '.') }}
+                    @if($returnedQty > 0)<div class="small fw-normal text-muted">bersih {{ number_format(max(0, $recQty - $returnedQty), 2, ',', '.') }}</div>@endif
+                  </td>
                   <td class="small text-muted">
                     {{ $item->remark ?: '-' }}
                   </td>
                 </tr>
               @empty
                 <tr>
-                  <td colspan="7" class="text-center text-muted py-4">No items recorded in this Delivery Order.</td>
+                  <td colspan="8" class="text-center text-muted py-4">No items recorded in this Delivery Order.</td>
                 </tr>
               @endforelse
             </tbody>

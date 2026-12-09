@@ -49,6 +49,7 @@ class RolePermissionSeeder extends Seeder
         'payment_terms.view', 'payment_terms.create', 'payment_terms.update', 'payment_terms.delete',
         'products.view', 'products.create', 'products.update', 'products.delete', 'products.export',
         'stocks.view',
+        'supplier_returns.view', 'supplier_credits.view',
     ];
 
     private const PROCUREMENT_MENUS = [
@@ -63,11 +64,12 @@ class RolePermissionSeeder extends Seeder
         'goods_receipts.verify', 'goods_receipts.print',
         'stocks.view', 'stocks.adjust',
         'goods_issues.view', 'goods_issues.create', 'goods_issues.verify', 'goods_issues.delete',
+        'supplier_returns.view', 'supplier_returns.create', 'supplier_returns.approve', 'supplier_returns.delete',
         'warehouses.view', 'warehouses.create', 'warehouses.update', 'warehouses.delete',
         'suppliers.view', 'products.view',
     ];
 
-    private const LOGISTIC_MENUS = ['purchase_orders', 'goods_receipts', 'stocks', 'goods_issues', 'warehouses', 'products', 'uoms'];
+    private const LOGISTIC_MENUS = ['purchase_orders', 'goods_receipts', 'stocks', 'goods_issues', 'supplier_returns', 'warehouses', 'products', 'uoms'];
 
     private const GA = [
         'request_forms.update',
@@ -92,10 +94,11 @@ class RolePermissionSeeder extends Seeder
         'annual_budget_plans.view', 'department_spending.view',
         'budget_parents.view', 'sub_projects.view', 'work_items.view',
         'customers.view', 'customers.create', 'customers.update', 'customers.delete',
+        'supplier_returns.view', 'supplier_credits.view', 'supplier_credits.manage',
     ];
 
     private const FINANCE_MENUS = [
-        'purchase_orders', 'invoices', 'customers', 'payment_advices', 'payment_advice_details', 'advance_requests',
+        'purchase_orders', 'invoices', 'customers', 'payment_advices', 'payment_advice_details', 'supplier_credits', 'advance_requests',
         'expense_declarations', 'annual_budget_plans', 'department_spending',
     ];
 
@@ -120,13 +123,14 @@ class RolePermissionSeeder extends Seeder
         'payment_advice_details.reject', 'payment_advice_details.mark_paid',
         'invoices.view', 'stocks.view', 'warehouses.view', 'products.view', 'vehicles.view',
         'departments.view', 'employees.view', 'approval_configs.view', 'customers.view',
+        'supplier_returns.view', 'supplier_credits.view',
     ];
 
     private const CEO_MENUS = [
         'budget_parents', 'sub_projects', 'work_items', 'annual_budget_plans', 'department_spending',
         'advance_requests', 'expense_declarations', 'purchase_orders', 'goods_receipts', 'suppliers', 'payment_terms',
         'invoices', 'payment_advices', 'payment_advice_details', 'stocks', 'warehouses', 'products', 'vehicles',
-        'departments', 'employees', 'approval_configs', 'customers',
+        'departments', 'employees', 'approval_configs', 'customers', 'supplier_returns', 'supplier_credits',
     ];
 
     /**

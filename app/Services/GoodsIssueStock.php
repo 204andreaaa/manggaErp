@@ -70,6 +70,18 @@ class GoodsIssueStock
                 self::add($issueItem->erp_product_id, $issueItem->goodsIssue->erp_warehouse_id, $issueItem->erp_supplier_id, $item->qty);
                 $lines++;
             });
+        // Retur ke Supplier that were approved took goods out of the GR's stock row
+        \App\Models\Erp\ErpSupplierReturnItem::with(['supplierReturn', 'product'])
+            ->whereHas('supplierReturn', fn ($q) => $q->where('status', 'Returned'))
+            ->whereNotNull('erp_product_id')
+            ->each(function (\App\Models\Erp\ErpSupplierReturnItem $item) use (&$lines) {
+                $return = $item->supplierReturn;
+                if (!$return->erp_warehouse_id || !($item->product?->is_physical ?? true)) {
+                    return;
+                }
+                self::add($item->erp_product_id, $return->erp_warehouse_id, $return->supplier_id, -$item->qty);
+                $lines++;
+            });
 
         return $lines;
     }

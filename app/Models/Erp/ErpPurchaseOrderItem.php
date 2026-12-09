@@ -15,6 +15,7 @@ class ErpPurchaseOrderItem extends Model
         'budget_plan_detail_id',
         'qty',
         'unit_cost',
+        'tax_percent',
         'tax',
         'total_cost',
         'remarks',
@@ -56,9 +57,15 @@ class ErpPurchaseOrderItem extends Model
             ->sum('received_qty');
     }
 
+    /** Received on goods receipts minus what was returned to the supplier. */
+    public function getNetReceivedQtyAttribute(): float
+    {
+        return max(0, $this->received_qty - ErpSupplierReturnItem::returnedOfPoItem((int) $this->id));
+    }
+
     public function getRemainingQtyAttribute()
     {
-        return max(0, (float) $this->qty - $this->received_qty);
+        return max(0, (float) $this->qty - $this->net_received_qty);
     }
 }
 

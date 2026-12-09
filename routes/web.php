@@ -224,6 +224,18 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('stocks/datatable', [\App\Http\Controllers\Erp\ErpStockController::class, 'datatable'])->name('stocks.datatable');
         Route::get('stocks', [\App\Http\Controllers\Erp\ErpStockController::class, 'index'])->name('stocks.index');
 
+        // Retur ke Supplier (dari GR) dan Saldo Supplier (lebih bayar)
+        Route::get('supplier-returns', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'index'])->name('supplier-returns.index');
+        Route::get('supplier-returns/create/{goodsReceipt}', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'create'])->name('supplier-returns.create');
+        Route::post('supplier-returns/{goodsReceipt}', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'store'])->name('supplier-returns.store');
+        Route::get('supplier-returns/{supplierReturn}', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'show'])->name('supplier-returns.show');
+        Route::post('supplier-returns/{supplierReturn}/approve', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'approve'])->name('supplier-returns.approve');
+        Route::post('supplier-returns/{supplierReturn}/reject', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'reject'])->name('supplier-returns.reject');
+        Route::delete('supplier-returns/{supplierReturn}', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'destroy'])->name('supplier-returns.destroy');
+        Route::get('supplier-credits', [\App\Http\Controllers\Erp\ErpSupplierCreditController::class, 'index'])->name('supplier-credits.index');
+        Route::get('supplier-credits/{supplierCredit}', [\App\Http\Controllers\Erp\ErpSupplierCreditController::class, 'show'])->name('supplier-credits.show');
+        Route::post('supplier-credits/{supplierCredit}/refund', [\App\Http\Controllers\Erp\ErpSupplierCreditController::class, 'refund'])->name('supplier-credits.refund');
+
         // Barang Keluar (gudang -> WID di lokasi) dan Pengembalian
         Route::get('goods-issues', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'index'])->name('goods-issues.index');
         Route::get('goods-issues/create', [\App\Http\Controllers\Erp\ErpGoodsIssueController::class, 'create'])->name('goods-issues.create');

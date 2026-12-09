@@ -295,6 +295,10 @@
                 <tbody>
                   <tr><td class="text-muted ps-4 py-2 w-40">Nominal DPP</td><td class="fw-semibold text-dark py-2">IDR {{ number_format($paymentAdviceDetail->payment_amount, 0, ',', '.') }}</td></tr>
                   <tr class="border-top"><td class="text-muted ps-4 py-2">Nominal + PPN</td><td class="fw-bold text-primary py-2">IDR {{ number_format($paymentAdviceDetail->payment_amount_with_tax, 0, ',', '.') }}</td></tr>
+                  @if((float) $paymentAdviceDetail->credit_offset > 0)
+                    <tr><td class="text-muted ps-4 py-2">Dipotong Saldo Supplier</td><td class="fw-bold text-success py-2">- IDR {{ number_format($paymentAdviceDetail->credit_offset, 0, ',', '.') }}</td></tr>
+                    <tr><td class="text-muted ps-4 py-2">Ditransfer</td><td class="fw-bold py-2">IDR {{ number_format((float) $paymentAdviceDetail->payment_amount_with_tax - (float) $paymentAdviceDetail->credit_offset, 0, ',', '.') }}</td></tr>
+                  @endif
                   <tr class="border-top"><td class="text-muted ps-4 py-2">Remark / Catatan</td><td class="py-2 text-dark">{{ $paymentAdviceDetail->remark ?? '-' }}</td></tr>
                   <tr class="border-top"><td class="text-muted ps-4 py-2">Approved Date</td><td class="py-2 fw-semibold text-dark">{{ $paymentAdviceDetail->approved_date?->format('d M Y') ?? '-' }}</td></tr>
                   <tr class="border-top"><td class="text-muted ps-4 py-2">Date Paid</td><td class="py-2">
@@ -614,6 +618,47 @@
         @csrf
         <div class="modal-body p-4">
           <p class="mb-3 text-muted">Konfirmasi bahwa termin <strong>{{ $paymentAdviceDetail->payment_type }}</strong> sebesar <strong>IDR {{ number_format($paymentAdviceDetail->payment_amount_with_tax, 0, ',', '.') }}</strong> telah dibayarkan/ditransfer ke rekening vendor.</p>
+          @php
+            $termSupplierId = $paymentAdviceDetail->paymentAdvice?->supplier_id ?? $paymentAdviceDetail->paymentAdvice?->purchaseOrder?->supplier_id;
+            $openCredits = $termSupplierId && auth()->user()->hasPermission('supplier_credits.manage')
+              ? \App\Models\Erp\ErpSupplierCredit::where('supplier_id', $termSupplierId)->where('status', 'Open')->orderBy('id')->get()
+              : collect();
+          @endphp
+          @if($openCredits->isNotEmpty())
+            {{-- Saldo Supplier: over-payment on an earlier PO is taken off this transfer --}}
+            <div class="border rounded-3 p-3 mb-3 bg-light" id="creditOffsetBox" data-amount="{{ (float) $paymentAdviceDetail->payment_amount_with_tax }}">
+              <div class="fw-bold mb-2"><i class="bx bx-wallet me-1"></i>Potong dari Saldo Supplier (opsional)</div>
+              <select name="credit_id" class="form-select form-select-sm mb-2" id="creditSelect">
+                <option value="">Tidak dipotong</option>
+                @foreach($openCredits as $credit)
+                  <option value="{{ $credit->id }}" data-remaining="{{ $credit->remaining }}">{{ $credit->source }} - sisa Rp {{ number_format($credit->remaining, 0, ',', '.') }}</option>
+                @endforeach
+              </select>
+              <input type="number" step="0.01" min="0" name="credit_amount" id="creditAmount" class="form-control form-control-sm" placeholder="Nominal yang dipotong" disabled>
+              <div class="small mt-2" id="creditTransfer"></div>
+            </div>
+            <script>
+              (function () {
+                const box = document.getElementById('creditOffsetBox');
+                const sel = document.getElementById('creditSelect');
+                const amt = document.getElementById('creditAmount');
+                const out = document.getElementById('creditTransfer');
+                const termin = parseFloat(box.dataset.amount) || 0;
+                const fmt = (v) => 'Rp ' + Math.round(v).toLocaleString('id-ID');
+                function refresh() {
+                  const opt = sel.options[sel.selectedIndex];
+                  if (!sel.value) { amt.disabled = true; amt.value = ''; out.textContent = ''; return; }
+                  const max = Math.min(termin, parseFloat(opt.dataset.remaining) || 0);
+                  amt.disabled = false; amt.max = max;
+                  if (!amt.value || parseFloat(amt.value) > max) amt.value = max;
+                  const cut = Math.min(parseFloat(amt.value) || 0, max);
+                  out.innerHTML = 'Dipotong ' + fmt(cut) + ', yang ditransfer <strong>' + fmt(termin - cut) + '</strong>.';
+                }
+                sel.addEventListener('change', refresh);
+                amt.addEventListener('input', refresh);
+              })();
+            </script>
+          @endif
           <div class="mb-3">
             <label class="form-label fw-bold">Upload Bukti Slip Transfer Bank (Opsional)</label>
             <div class="paste-dropzone" data-target="#payment_receipt_input">

@@ -27,6 +27,9 @@ class ErpPurchaseOrder extends Model
         'total_po_amount',
         'tax',
         'total_po_amount_with_tax',
+        'submitted_total',
+        'approved_total',
+        'revision_no',
         'balance_amount',
         'amount_paid',
         'payment_method',
@@ -115,6 +118,11 @@ class ErpPurchaseOrder extends Model
     public function approvals()
     {
         return $this->hasMany(ErpApproval::class, 'purchase_order_id');
+    }
+
+    public function revisions()
+    {
+        return $this->hasMany(ErpPurchaseOrderRevision::class, 'purchase_order_id')->orderBy('revision_no');
     }
 
     public function notesAttachments()

@@ -11,7 +11,7 @@ use App\Models\Role;
 
 class ApprovalConfigController extends Controller
 {
-    private const SINGLE_STEP_TYPES = ['po_verification', 'gr_verification'];
+    private const SINGLE_STEP_TYPES = ['po_verification', 'gr_verification', 'supplier_return_approval'];
     private const MULTI_LEVEL_TYPES = ['request_form', 'purchase_order', 'payment_advice', 'advance_request', 'expense_declaration'];
 
     public function index()
@@ -27,6 +27,7 @@ class ApprovalConfigController extends Controller
         $expDeclConfigs = $configs->where('record_type', 'expense_declaration');
         $poVerifConfigs = $configs->where('record_type', 'po_verification');
         $grVerifConfigs = $configs->where('record_type', 'gr_verification');
+        $returnConfigs = $configs->where('record_type', 'supplier_return_approval');
 
         $projectId = session('project_id') ?? session('current_project');
         $usersQuery = User::orderBy('name');
@@ -50,12 +51,13 @@ class ApprovalConfigController extends Controller
             'expense_declaration' => $expDeclConfigs->max('level') ?? 0,
             'po_verification' => $poVerifConfigs->max('level') ?? 0,
             'gr_verification' => $grVerifConfigs->max('level') ?? 0,
+            'supplier_return_approval' => $returnConfigs->max('level') ?? 0,
         ];
 
         $coverageGaps = $this->findCoverageGaps($configs);
 
         return view('erp.approval_configs.index', compact(
-            'rfConfigs', 'poConfigs', 'paConfigs', 'advReqConfigs', 'expDeclConfigs', 'poVerifConfigs', 'grVerifConfigs',
+            'rfConfigs', 'poConfigs', 'paConfigs', 'advReqConfigs', 'expDeclConfigs', 'poVerifConfigs', 'grVerifConfigs', 'returnConfigs',
             'users', 'roles', 'maxLevels', 'coverageGaps'
         ));
     }
@@ -110,7 +112,7 @@ class ApprovalConfigController extends Controller
         }
 
         $data = $request->validate([
-            'record_type' => 'required|in:request_form,purchase_order,payment_advice,advance_request,expense_declaration,po_verification,gr_verification',
+            'record_type' => 'required|in:request_form,purchase_order,payment_advice,advance_request,expense_declaration,po_verification,gr_verification,supplier_return_approval',
             'level' => 'required|integer|min:1',
             'name' => 'required|string|max:100',
             // Every step is approved by one named person: a chosen user, or the KAM

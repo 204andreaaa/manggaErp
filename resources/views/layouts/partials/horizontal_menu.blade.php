@@ -14,10 +14,10 @@ $dashboardRoute = 'dashboard';
 $isSuperAdmin   = $u?->hasRole('superadmin') || $u?->hasRole('admin');
 // Same grouping as the sidebar: a division menu only for that division's own work.
 $isAdminProject = $isSuperAdmin || $u?->canSeeMenu('work_items') || $u?->canSeeMenu('budget_parents') || $u?->canSeeMenu('sub_projects');
-$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses') || $u?->canSeeMenu('goods_issues');
+$isLogistik     = $isSuperAdmin || $u?->canSeeMenu('stocks') || $u?->canSeeMenu('warehouses') || $u?->canSeeMenu('goods_issues') || $u?->canSeeMenu('supplier_returns');
 $isGA           = $isSuperAdmin || $u?->hasRole('general_affair') || ($u?->canSeeMenu('goods_receipts') && !$isLogistik) || $u?->canSeeMenu('vehicles');
 $isProcurement  = $isSuperAdmin || $u?->hasPermission('purchase_orders.create') || $u?->canSeeMenu('suppliers') || $u?->canSeeMenu('payment_terms');
-$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers');
+$isFinance      = $isSuperAdmin || $u?->canSeeMenu('payment_advices') || $u?->canSeeMenu('payment_advice_details') || $u?->canSeeMenu('invoices') || $u?->canSeeMenu('customers') || $u?->canSeeMenu('supplier_credits');
 $isHRIS         = $isSuperAdmin || $u?->canSeeMenu('employees') || $u?->canSeeMenu('departments') || $u?->canSeeMenu('hr_attendances') || $u?->canSeeMenu('hr_payroll');
 $budgetInFinance = !$isAdminProject && $isFinance;
 $canSeeBudgetPlans = $isSuperAdmin || $u?->canSeeMenu('annual_budget_plans');
@@ -247,6 +247,13 @@ if ($isGA || $isLogistik) {
                             <i class="bx bx-money me-2"></i> Payment Advice (PA)
                         </a>
                     </li>
+                    @if($isSuperAdmin || $u?->canSeeMenu('supplier_credits'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.supplier-credits.*') ? 'active' : '' }}" href="{{ $rl('erp.supplier-credits.index') }}">
+                            <i class="bx bx-wallet me-2"></i> Saldo Supplier
+                        </a>
+                    </li>
+                    @endif
                     <li>
                         <a class="dropdown-item" href="{{ $rl('erp.purchase-orders.index') }}">
                             <i class="bx bx-check-shield me-2"></i> PO Verification
@@ -283,6 +290,13 @@ if ($isGA || $isLogistik) {
                     <li>
                         <a class="dropdown-item {{ request()->routeIs('erp.goods-issues.*') ? 'active' : '' }}" href="{{ $rl('erp.goods-issues.index') }}">
                             <i class="bx bx-export me-2"></i> Barang Keluar
+                        </a>
+                    </li>
+                    @endif
+                    @if($isSuperAdmin || $u?->canSeeMenu('supplier_returns'))
+                    <li>
+                        <a class="dropdown-item {{ request()->routeIs('erp.supplier-returns.*') ? 'active' : '' }}" href="{{ $rl('erp.supplier-returns.index') }}">
+                            <i class="bx bx-undo me-2"></i> Retur ke Supplier
                         </a>
                     </li>
                     @endif

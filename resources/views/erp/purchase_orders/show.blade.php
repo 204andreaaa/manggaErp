@@ -54,6 +54,9 @@
       <h4 class="mb-1 fw-bold text-dark"><i class="bx bx-cart text-primary me-2"></i>Purchase Order Detail</h4>
       <div class="text-muted small">
         PO No: <span class="fw-bold text-dark me-2">{{ $purchaseOrder->po_no }}</span>
+        @if($purchaseOrder->revision_no > 0)
+          <span class="badge bg-label-warning me-2" title="PO ini sudah direvisi setelah diajukan">Rev {{ $purchaseOrder->revision_no }}</span>
+        @endif
         Reference RF: 
         <a href="{{ route('erp.request-form.show', $purchaseOrder->requestForm) }}" class="badge bg-label-primary fs-7 text-decoration-none">
           {{ $purchaseOrder->requestForm->rf_no }}
@@ -71,10 +74,10 @@
         <i class="bx bx-printer me-1"></i>Print PO
       </a>
 
-      {{-- Edit Button (Only for Procurement / Admin / Superadmin in Draft/Rejected) --}}
-      @if(($purchaseOrder->status === 'Draft' || $purchaseOrder->status === 'Rejected') && auth()->user()->hasPermission('purchase_orders.update'))
+      {{-- Edit: Draft / Rejected, and also after submit (Submitted / Approved / Completed) as a revision --}}
+      @if(in_array($purchaseOrder->status, ['Draft', 'Rejected', 'Submitted', 'Approved', 'Completed'], true) && auth()->user()->hasPermission('purchase_orders.update'))
         <a href="{{ route('erp.purchase-orders.edit', $purchaseOrder) }}" class="btn btn-outline-warning btn-sm rounded-pill px-3">
-          <i class="bx bx-edit me-1"></i>Edit
+          <i class="bx bx-edit me-1"></i>{{ in_array($purchaseOrder->status, ['Draft', 'Rejected'], true) ? 'Edit' : 'Edit / Revisi' }}
         </a>
       @endif
 
@@ -515,6 +518,9 @@
                   </td>
                   <td class="text-end">
                     IDR {{ number_format($item->tax ?: 0, 0, ',', '.') }}
+                    @if($item->tax_percent !== null)
+                      <div class="small text-muted">PPN {{ rtrim(rtrim(number_format((float) $item->tax_percent, 2, ',', '.'), '0'), ',') }}%</div>
+                    @endif
                   </td>
                   <td class="text-end fw-bold text-primary">
                     IDR {{ number_format($item->total_cost, 0, ',', '.') }}
@@ -549,6 +555,64 @@
             </div>
           </div>
         </div>
+      @php $revisions = $purchaseOrder->revisions()->with('user')->get(); @endphp
+      @if($revisions->isNotEmpty())
+        <div class="card border shadow-none mt-3" id="revisionHistory">
+          <div class="card-body">
+            <h6 class="fw-bold text-primary mb-3"><i class="bx bx-revision me-1"></i>Riwayat Revisi PO</h6>
+            @php
+              $money = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
+              $fieldLabels = ['qty' => 'Qty', 'unit_cost' => 'Harga', 'tax_percent' => 'PPN %', 'tax' => 'PPN', 'remarks' => 'Remark',
+                'supplier_id' => 'Supplier', 'erp_warehouse_id' => 'Gudang', 'date' => 'Tanggal', 'eta' => 'ETA', 'payment_terms' => 'TOP',
+                'payment_method' => 'Metode bayar', 'description' => 'Deskripsi', 'contact_person' => 'Kontak', 'address' => 'Alamat'];
+            @endphp
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr><th>Rev</th><th>Waktu</th><th>Oleh</th><th class="text-end">Total sebelum</th><th class="text-end">Total sesudah</th><th>Approval</th><th>Perubahan</th></tr>
+                </thead>
+                <tbody>
+                  @foreach($revisions->sortByDesc('revision_no') as $rev)
+                    <tr>
+                      <td class="fw-bold">Rev {{ $rev->revision_no }}</td>
+                      <td class="small">{{ $rev->created_at?->format('d/m/Y H:i') }}</td>
+                      <td class="small">{{ $rev->user?->name ?? '-' }}</td>
+                      <td class="text-end small">{{ $money($rev->total_before) }}</td>
+                      <td class="text-end small fw-semibold">{{ $money($rev->total_after) }}</td>
+                      <td class="small">
+                        @if($rev->needs_reapproval)
+                          <span class="badge bg-label-danger">Approval ulang</span>
+                          <div class="text-muted">total &gt; {{ $money($rev->basis_total) }}</div>
+                        @else
+                          <span class="badge bg-label-success">Tanpa approval ulang</span>
+                        @endif
+                      </td>
+                      <td class="small">
+                        @foreach(($rev->changes['header'] ?? []) as $field => $chg)
+                          <div>{{ $fieldLabels[$field] ?? $field }}: {{ $chg['before'] ?? '-' }} &rarr; {{ $chg['after'] ?? '-' }}</div>
+                        @endforeach
+                        @foreach(($rev->changes['added'] ?? []) as $chg)
+                          <div class="text-success">+ {{ $chg['name'] }} (qty {{ $chg['qty'] }}, {{ $money($chg['unit_cost']) }})</div>
+                        @endforeach
+                        @foreach(($rev->changes['removed'] ?? []) as $chg)
+                          <div class="text-danger">&minus; {{ $chg['name'] }} (qty {{ $chg['qty'] }})</div>
+                        @endforeach
+                        @foreach(($rev->changes['changed'] ?? []) as $chg)
+                          <div>{{ $chg['name'] }}:
+                            @foreach($chg['after'] as $field => $new)
+                              {{ $fieldLabels[$field] ?? $field }} {{ $chg['before'][$field] ?? '-' }} &rarr; {{ $new ?? '-' }}@if(!$loop->last), @endif
+                            @endforeach
+                          </div>
+                        @endforeach
+                      </td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      @endif
       </div>
 
       {{-- Tab 3: Approval History & Workflow --}}

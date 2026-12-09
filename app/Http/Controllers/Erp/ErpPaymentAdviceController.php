@@ -273,43 +273,51 @@ class ErpPaymentAdviceController extends Controller
         }
     }
 
+    /**
+     * Take part of a supplier credit off this termin: the credit goes down by the amount and
+     * an offset settlement points to the termin. Returns the amount taken.
+     */
+    private function applySupplierCredit(ErpPaymentAdviceDetail $termin, int $creditId, float $amount): float
+    {
+        abort_unless(auth()->user()->hasPermission('supplier_credits.manage'), 403, 'Hanya Finance yang bisa memakai Saldo Supplier.');
+        $credit = \App\Models\Erp\ErpSupplierCredit::whereKey($creditId)->lockForUpdate()->first();
+        $supplierId = $termin->paymentAdvice?->supplier_id ?? $termin->paymentAdvice?->purchaseOrder?->supplier_id;
+        if (!$credit || $credit->status !== 'Open' || (int) $credit->supplier_id !== (int) $supplierId) {
+            throw new \RuntimeException('Saldo Supplier yang dipilih tidak berlaku untuk supplier termin ini.');
+        }
+        $max = min((float) $credit->remaining, (float) $termin->payment_amount_with_tax);
+        if ($amount > $max + 0.005) {
+            throw new \RuntimeException('Potongan saldo maksimal Rp '.number_format($max, 0, ',', '.').'.');
+        }
+        \App\Models\Erp\ErpSupplierCreditSettlement::create([
+            'erp_supplier_credit_id' => $credit->id,
+            'type' => 'offset',
+            'amount' => $amount,
+            'date' => now()->toDateString(),
+            'erp_payment_advice_detail_id' => $termin->id,
+            'reference' => $termin->supplier_detail_no,
+            'note' => 'Dipotong dari termin '.$termin->payment_type.' PO '.($termin->paymentAdvice?->purchaseOrder?->po_no ?? '-'),
+            'user_id' => auth()->id(),
+        ]);
+        $credit->settle($amount);
+
+        return $amount;
+    }
+
+    /** A termin of a PO that is back in approval after a revision waits for that approval. */
+    private function poRevisionBlock(ErpPaymentAdviceDetail $detail): ?string
+    {
+        $po = $detail->paymentAdvice?->purchaseOrder;
+        if ($po && $po->status === 'Submitted' && (int) $po->revision_no > 0) {
+            return "PO {$po->po_no} sedang approval ulang (Rev {$po->revision_no}). Termin baru bisa diproses setelah PO di-approve.";
+        }
+
+        return null;
+    }
+
     private function recalculateTotals(ErpPaymentAdvice $paymentAdvice)
     {
-        $activeTermins = $paymentAdvice->details()
-            ->whereNotIn('approval_status', ['Draft', 'Rejected', 'Cancelled']);
-        $sum = (clone $activeTermins)->sum('payment_amount_with_tax');
-        $total = $paymentAdvice->total_invoice_amount_with_tax;
-        $outstanding = max(0, $total - $sum);
-        // Lunas = termin menutup seluruh invoice DAN semuanya sudah dibayar (bukan sekadar Approved)
-        $hasUnpaid = (clone $activeTermins)->whereNull('date_paid')->exists();
-        $isClosed = ($total > 0 && $outstanding <= 0 && !$hasUnpaid);
-
-        $paymentAdvice->update([
-            'sum_payment_amount' => $sum,
-            'sum_payment_amount_with_tax' => $sum,
-            'outstanding' => $outstanding,
-            'payment_closed' => $isClosed,
-            'status' => $isClosed ? 'Completed' : ($paymentAdvice->approval_status === 'Approved' ? 'Approved' : $paymentAdvice->status)
-        ]);
-
-        // The PO shows what was actually paid out on it (paid termins of all its payment
-        // advices) and what is still to pay.
-        if ($po = $paymentAdvice->purchaseOrder) {
-            $paid = (float) ErpPaymentAdviceDetail::whereIn('erp_payment_advice_id', $po->paymentAdvices()->select('id'))
-                ->whereNotNull('date_paid')
-                ->where('approval_status', '!=', 'Cancelled')
-                ->sum('payment_amount_with_tax');
-            $po->update([
-                'amount_paid' => $paid,
-                'balance_amount' => max(0, (float) $po->total_po_amount_with_tax - $paid),
-            ]);
-        }
-
-        if ($isClosed && $paymentAdvice->purchaseOrder) {
-            $paymentAdvice->purchaseOrder->update(['payment_closed' => true]);
-            // Completed bila barang juga sudah diterima semua (urutan bebas)
-            $paymentAdvice->purchaseOrder->markCompletedIfDone();
-        }
+        \App\Services\PurchaseOrderPayments::recalculate($paymentAdvice);
     }
 
     public function show(ErpPaymentAdvice $paymentAdvice)
@@ -386,6 +394,9 @@ class ErpPaymentAdviceController extends Controller
 
         if ($paymentAdviceDetail->approval_status === 'Cancelled') {
             return redirect()->back()->with('error', 'Termin ini sudah di-cancel (PO dibatalkan).');
+        }
+        if ($reason = $this->poRevisionBlock($paymentAdviceDetail)) {
+            return redirect()->back()->with('error', $reason);
         }
 
         $invoiceNo = $request->invoice_no ?: $paymentAdviceDetail->invoice_no;
@@ -503,6 +514,9 @@ class ErpPaymentAdviceController extends Controller
     {
         $user = auth()->user();
         $isSuperadmin = $user->hasRole('superadmin');
+        if ($reason = $this->poRevisionBlock($paymentAdviceDetail)) {
+            return redirect()->back()->with('error', $reason);
+        }
 
         DB::beginTransaction();
         try {
@@ -740,9 +754,14 @@ class ErpPaymentAdviceController extends Controller
         if ($paymentAdviceDetail->approval_status !== 'Approved') {
             return redirect()->back()->with('error', 'Hanya termin yang sudah di-Approve yang dapat ditandai sudah dibayar.');
         }
+        if ($reason = $this->poRevisionBlock($paymentAdviceDetail)) {
+            return redirect()->back()->with('error', $reason);
+        }
 
         $request->validate([
             'payment_receipt' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'credit_id' => 'nullable|integer',
+            'credit_amount' => 'nullable|numeric|min:0',
         ]);
 
         DB::beginTransaction();
@@ -750,6 +769,11 @@ class ErpPaymentAdviceController extends Controller
             $updateData = [
                 'date_paid' => now()
             ];
+
+            // Saldo Supplier: part of this termin is covered by an earlier over-payment to the same supplier
+            if ($request->filled('credit_id') && (float) $request->input('credit_amount') > 0) {
+                $updateData['credit_offset'] = $this->applySupplierCredit($paymentAdviceDetail, (int) $request->input('credit_id'), (float) $request->input('credit_amount'));
+            }
 
             if ($request->hasFile('payment_receipt')) {
                 $file = $request->file('payment_receipt');
