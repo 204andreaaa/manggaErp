@@ -784,7 +784,10 @@ document.addEventListener('DOMContentLoaded', function () {
       const row = document.createElement('tr');
       row.dataset.lineIndex = index;
       row.innerHTML = `
-        <td class="text-center">
+        <td class="text-center text-nowrap">
+          <button type="button" class="btn btn-sm btn-outline-primary btn-edit-line" data-index="${index}" title="Edit Item">
+            <i class="bx bx-edit-alt"></i>
+          </button>
           <button type="button" class="btn btn-sm btn-outline-danger btn-remove-line" data-index="${index}" title="Remove Item">
             <i class="bx bx-trash"></i>
           </button>
@@ -836,12 +839,68 @@ document.addEventListener('DOMContentLoaded', function () {
       });
       return;
     }
+    editingIndex = null;
     resetModal();
+    if (document.getElementById('lineId')) document.getElementById('lineId').value = '';
     if ('{{ $recordType }}' === 'project') {
       populateFilteredWid(selectedSp);
     }
     lineModal.show();
   });
+
+  // Edit a line already in the table: the modal opens with its values; Save replaces it
+  // (an existing line keeps its id, so the server updates it in place).
+  let editingIndex = null;
+  function ensureOption(selectEl, value, label) {
+    if (!selectEl || !value) return;
+    if (!Array.from(selectEl.options).some((o) => o.value === value)) {
+      selectEl.add(new Option(label || value, value));
+    }
+  }
+  function openEditLine(index) {
+    const item = lineItems[index];
+    if (!item) return;
+    editingIndex = index;
+    resetModal();
+    if (document.getElementById('lineId')) document.getElementById('lineId').value = item.id || '';
+
+    const product = document.getElementById('lineProductName');
+    ensureOption(product, item.product_name);
+    $(product).val(item.product_name).trigger('change'); // fills code/cost from the catalog...
+    document.getElementById('lineProductId').value = item.product_id_text || '';
+
+    if ('{{ $recordType }}' === 'project' && $('#lineWid').is('select')) {
+      populateFilteredWid($('#headerProjectCode').val());
+      ensureOption(document.getElementById('lineWid'), item.wid);
+      $('#lineWid').val(item.wid).trigger('change'); // rebuilds the area / work type choices
+      const combo = document.getElementById('lineBudgetCombo');
+      if (combo && item.area) {
+        const value = JSON.stringify([item.area, item.work_type, item.work_subtype || '']);
+        ensureOption(combo, value, [item.area, item.work_type, item.work_subtype].filter(Boolean).join(' / '));
+        combo.value = value;
+      }
+    }
+
+    // ...then the line's own values win
+    fields.currency.value = item.currency || 'IDR';
+    fields.status.value = item.status || 'Requested';
+    fields.qty.value = item.qty;
+    fields.qty_fulfilled.value = item.qty_fulfilled || '0';
+    fields.unit_cost.value = item.unit_cost;
+    fields.actual_cost.value = item.actual_cost;
+    fields.original_total_cost.value = item.original_total_cost;
+    fields.date_required.value = item.date_required || '';
+    ensureOption(document.getElementById('linePic'), item.pic);
+    $('#linePic').val(item.pic || '').trigger('change');
+    fields.within_budget.checked = item.within_budget === '1';
+    fields.remark.value = item.remark || '';
+    $('#lineVehicle').val(item.vehicle_id || '').trigger('change');
+    document.getElementById('lineVehicleCostType').value = item.vehicle_cost_type || '';
+    syncVehicleFields();
+    document.getElementById('lineRentalStart').value = item.rental_start_date || '';
+    document.getElementById('lineRentalEnd').value = item.rental_end_date || '';
+    lineModal.show();
+  }
 
   document.getElementById('btnSaveLineItem').addEventListener('click', function () {
     const item = collectModalItem();
@@ -871,14 +930,26 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    lineItems.push(item);
+    if (editingIndex !== null && lineItems[editingIndex]) {
+      if (lineItems[editingIndex].id && !item.id) item.id = lineItems[editingIndex].id;
+      lineItems[editingIndex] = item;
+    } else {
+      lineItems.push(item);
+    }
+    editingIndex = null;
     renderTable();
     lineModal.hide();
   });
 
   body.addEventListener('click', function (e) {
+    const editBtn = e.target.closest('.btn-edit-line');
+    if (editBtn) {
+      openEditLine(Number(editBtn.dataset.index));
+      return;
+    }
     const btn = e.target.closest('.btn-remove-line');
     if (!btn) return;
+    editingIndex = null;
     const index = Number(btn.dataset.index);
     lineItems.splice(index, 1);
     renderTable();

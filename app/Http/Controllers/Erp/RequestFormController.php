@@ -502,6 +502,12 @@ class RequestFormController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$requestForm->approvals()], $requestForm->created_by_id), 403);
 
+        // Opening the RF counts as reading the viewer's notifications about it.
+        \App\Models\Notification::where('user_id', auth()->id())
+            ->where('reference_type', 'request_form')->where('reference_id', $requestForm->id)
+            ->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now()]);
+
         // Auto-fix status for RF records submitted prior to status bug fix
         if ($requestForm->status === 'Draft' && $requestForm->currentApprovals()->count() > 0) {
             $allApproved = $requestForm->currentApprovals()->where('status', '!=', 'Approved')->count() === 0;

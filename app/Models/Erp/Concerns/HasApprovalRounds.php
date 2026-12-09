@@ -33,7 +33,8 @@ trait HasApprovalRounds
 
     /**
      * All rounds for the history UI in the order they happened (round 1 first): each item has round, submitted_at,
-     * submitter and the round's approvals sorted by level.
+     * submitter and the round's approvals sorted by level. A round that was rejected stops there: the steps
+     * after the rejection (cancelled or still waiting) are left out, they never happened.
      */
     public function approvalRounds(): Collection
     {
@@ -47,6 +48,9 @@ trait HasApprovalRounds
             ->sortKeys()
             ->map(function ($rows, $round) use ($submitters) {
                 $first = $rows->sortBy('id')->first();
+                if ($rows->contains('status', 'Rejected')) {
+                    $rows = $rows->reject(fn ($a) => in_array($a->status, ['Cancelled', 'Waiting'], true));
+                }
 
                 return (object) [
                     'round' => (int) $round,

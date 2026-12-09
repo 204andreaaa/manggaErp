@@ -181,6 +181,7 @@ class ApprovalController extends Controller
 
             if ($requestForm) {
                 NotificationHelper::pushLive('request_form', $requestForm->id, $requestForm->status);
+                $this->markRfNotificationsRead($requestForm->id);
             }
 
             if ($notifyUserId) {
@@ -263,6 +264,7 @@ class ApprovalController extends Controller
 
             if ($requestForm) {
                 NotificationHelper::pushLive('request_form', $requestForm->id, $requestForm->status);
+                $this->markRfNotificationsRead($requestForm->id);
             }
 
             if ($requestForm && $requestForm->created_by_id) {
@@ -282,5 +284,20 @@ class ApprovalController extends Controller
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menolak Request Form: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * After a step is approved / rejected: the person who acted has read everything about this
+     * RF, and nobody still has an unread "waiting for your approval" for it (e.g. when the
+     * superadmin acted for the assigned approver). Notifications sent after this call stay unread.
+     */
+    private function markRfNotificationsRead(int $requestFormId): void
+    {
+        \App\Models\Notification::where('reference_type', 'request_form')
+            ->where('reference_id', $requestFormId)
+            ->where('is_read', false)
+            ->where(fn ($q) => $q->where('user_id', auth()->id())
+                ->orWhere('title', 'Request Form Menunggu Persetujuan'))
+            ->update(['is_read' => true, 'read_at' => now()]);
     }
 }

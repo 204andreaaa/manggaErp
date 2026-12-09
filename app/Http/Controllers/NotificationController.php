@@ -120,21 +120,19 @@ class NotificationController extends Controller
         // ==========================================
         // 2. ACTIONABLE: Persetujuan Request Form (RF)
         // ==========================================
-        $rfApprovalsQuery = RequestForm::where('status', 'Submitted');
-        if ($user->hasRole('superadmin')) {
-            $pendingRfs = $rfApprovalsQuery->latest()->get();
-        } else {
-            $pendingRfs = $rfApprovalsQuery
-                ->whereHas('approvals', function($q) use ($user) {
-                    $q->where('status', 'Pending')
-                      ->where(function($sq) use ($user) {
-                          $sq->where('assigned_to_user_id', $user->id)
-                             ->orWhereIn('assigned_to_role_id', $user->roles->pluck('id'));
-                      });
-                })
-                ->latest()
-                ->get();
-        }
+        // Only RFs whose current step waits for this user (or one of their roles), superadmin
+        // included: once the step is approved / rejected the item disappears. (Superadmin can
+        // still override any step from the RF page.)
+        $pendingRfs = RequestForm::where('status', 'Submitted')
+            ->whereHas('approvals', function($q) use ($user) {
+                $q->where('status', 'Pending')
+                  ->where(function($sq) use ($user) {
+                      $sq->where('assigned_to_user_id', $user->id)
+                         ->orWhereIn('assigned_to_role_id', $user->roles->pluck('id'));
+                  });
+            })
+            ->latest()
+            ->get();
 
         foreach ($pendingRfs as $rf) {
             $requestor = $rf->requestor ?? 'User';

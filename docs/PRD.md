@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.29 |
+| **Versi PRD** | 1.30 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -183,7 +183,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 **Halaman**
 - **Daftar RF**: kolom no RF, jenis, kode project, requestor, tanggal, status, total, remark, jumlah item. Tombol buat RF menampilkan pilihan *Project Based* / *Non Project Based*.
-- **Buat/Ubah RF**: tab General, Line Items, Approval.
+- **Buat/Ubah RF**: tab General, Line Items, Approval. Tiap baris item punya tombol **Edit** (modal terisi nilai baris itu; Simpan mengganti baris itu, baris lama tetap memakai id-nya) dan **Hapus**. Ubah RF hanya saat Draft atau Rejected.
 - **Detail RF**: header, item, catatan/lampiran, riwayat approval per putaran, daftar PR, daftar PO, modal buat PR, modal hapus.
 - **Clone RF**: membuka form baru berisi salinan RF lain (status item kembali *Requested*, tanggal hari ini).
 
@@ -592,7 +592,7 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 ### 8.2 Aturan putaran (round)
 - Submit membuat satu set langkah baru: level 1 *Pending*, sisanya *Waiting*.
 - Approve: langkah → Approved, langkah berikutnya → Pending; langkah terakhir menyetujui dokumen.
-- Reject: langkah → Rejected, sisa langkah putaran itu → Cancelled, dokumen → Rejected.
+- Reject: langkah → Rejected, sisa langkah putaran itu → Cancelled, dokumen → Rejected. Di riwayat approval, putaran yang ditolak **berhenti di langkah yang menolak**: langkah sesudahnya (Cancelled / Waiting) tidak ditampilkan (tetap tersimpan di database). Berlaku untuk semua dokumen yang memakai riwayat putaran (RF, PO, PA, termin).
 - Ajukan ulang membuka **putaran baru dari level 1**. Riwayat putaran lama disimpan dan ditampilkan ("Approval Request Submitted (Round N)").
 - **Pemisahan tugas:** pembuat/pemohon/pemilik dokumen tidak boleh approve dokumennya sendiri, kecuali superadmin.
 - **Override:** superadmin boleh approve langkah siapa pun; langkah ditandai "Override".
@@ -780,7 +780,8 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 
 ### 11.4 Notifikasi dan pembaruan langsung
 - **Notifikasi tersimpan** (lonceng di navbar): submit/approve/reject RF, PO, kasbon, deklarasi, termin; kasbon siap dibayar; dll.
-- **Daftar tugas otomatis** di lonceng: PO/RF menunggu approval, PO perlu verifikasi, RF approved belum PR/PO, termin perlu diproses, PO approved belum GR, GR perlu verifikasi (sesuai role).
+- **Daftar tugas otomatis** di lonceng: PO/RF menunggu approval, PO perlu verifikasi, RF approved belum PR/PO, termin perlu diproses, PO approved belum GR, GR perlu verifikasi (sesuai role). "RF menunggu approval" hanya muncul untuk user yang langkah *Pending*-nya ditujukan ke dia (atau role-nya), **termasuk superadmin** (sebelumnya superadmin melihat semua RF Submitted); superadmin tetap bisa override dari halaman RF.
+- **RF:** membuka halaman RF menandai dibaca semua notifikasi tersimpan user itu tentang RF tersebut. Saat sebuah langkah di-approve / di-reject, notifikasi pelakunya tentang RF itu dan semua "Request Form Menunggu Persetujuan" untuk RF itu (mis. milik approver yang di-override superadmin) ikut ditandai dibaca; notifikasi berikutnya (langkah selanjutnya, RF disetujui/ditolak) tetap baru.
 - **Live update:** setiap perubahan data disiarkan lewat Reverb; halaman yang terbuka memuat ulang datanya sendiri.
 - Tombol **Tandai semua dibaca** menandai semua notifikasi tersimpan sebagai dibaca. Daftar tugas otomatis tetap tampil sampai tugasnya selesai.
 - Notifikasi yang sudah dibaca dihapus otomatis setelah 7 hari.
@@ -926,7 +927,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-09: **499 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-09: **503 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -947,6 +948,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-09 | 1.30 | **RF:** tombol **Edit** per baris item di halaman Buat/Ubah RF (sebelumnya hanya hapus, jadi RF yang ditolak tidak bisa dikoreksi per baris). Riwayat approval: putaran yang ditolak berhenti di langkah yang menolak, langkah sesudahnya tidak ditampilkan (semua dokumen dengan riwayat putaran). Notifikasi approval RF: membuka RF menandai dibaca notifikasinya; approve/reject menandai dibaca notifikasi pelaku dan "menunggu persetujuan" RF itu; daftar tugas "RF menunggu approval" superadmin kini hanya RF yang menunggu dia. |
 | 2026-12-09 | 1.29 | **Hak akses halaman dicek di server** (§9.2): halaman yang sebelumnya terbuka untuk siapa pun yang login kini 403 tanpa haknya — daftar/detail/form/catatan RF, detail PR & item, daftar/detail/cetak/submit PO, Procurement Dashboard, detail/cetak GR, daftar/detail/buat Payment Advice dan termin, Stok, nomor WID berikutnya, daftar WID per project, Absensi/Payroll. Pembuat, owner, approver dan verifikator dokumen tetap bisa membuka dokumennya walau tanpa `.view`. Celah "halaman tanpa cek permission" di Lampiran dihapus. |
 | 2026-12-09 | 1.28 | **Master Area & Work Type** (§10.3, tabel master `budget_lookups`, superadmin): Area dan Work Type di Annual Budget Plan dipilih dari dropdown (sebelumnya teks bebas); isi awal Work Type CME/FO/ITC + nilai yang sudah dipakai tiap perusahaan; nilai terpakai hanya bisa dinonaktifkan. **Form WID** (§7.4): placeholder nama = area (Sumatra, Jabodetabek); jatah habis → info + Save mati; nominal di atas sisa jatah → pesan dan Save mati, tidak lagi dipotong otomatis ke sisa jatah; saat edit alokasi WID itu sendiri ikut dihitung. |
 | 2026-12-08 | 1.27 | **Barang Keluar & Pengembalian** (§5.5.1): kirim barang dari gudang ke WID di lokasi tertentu (lokasi teks bebas, penerima wajib), Recorded → Issued (verifikasi mengurangi stok baris supplier), sisa dikembalikan lewat Pengembalian (Recorded → Received menambah stok baris yang sama); pemakaian = keluar − kembali, tampil di Barang Keluar dan tab **Material Gudang** di WID/Sub Project/Budget Parent. Permission `goods_issues.*` (Head of Logistic penuh, Logistik view/create, lewat migrasi master). `erp:sync-stocks` memutar ulang dokumen ini, `erp:reset-test-data` ikut mengosongkannya. |
