@@ -97,6 +97,15 @@
               @endif
             </tr>
 
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{{-- Edit modals live outside the table: a <form> inside <tbody> is moved out by the browser and loses its fields --}}
+@foreach($terms as $term)
             <!-- Edit Modal -->
             <div class="modal fade" id="editModal{{ $term->id }}" tabindex="-1" aria-hidden="true">
               <div class="modal-dialog modal-lg">
@@ -114,7 +123,8 @@
                         <input type="text" name="name" class="form-control" value="{{ $term->name }}" required>
                       </div>
                       <div class="mb-3 form-check">
-                        <input type="checkbox" class="form-check-input" name="is_active" id="active{{ $term->id }}" {{ $term->is_active ? 'checked' : '' }}>
+                        <input type="hidden" name="is_active" value="0">
+                        <input type="checkbox" class="form-check-input" name="is_active" value="1" id="active{{ $term->id }}" {{ $term->is_active ? 'checked' : '' }}>
                         <label class="form-check-label" for="active{{ $term->id }}">Active</label>
                       </div>
                       
@@ -139,12 +149,7 @@
                 </div>
               </div>
             </div>
-          @endforeach
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
+@endforeach
 
 <!-- Create Modal -->
 <div class="modal fade" id="createModal" tabindex="-1" aria-hidden="true">

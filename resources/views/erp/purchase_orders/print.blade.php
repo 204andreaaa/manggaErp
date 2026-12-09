@@ -487,12 +487,13 @@
             <thead>
                 <tr>
                     <th style="width: 5%;">NO.</th>
-                    <th style="width: 22%;">ITEM</th>
-                    <th style="width: 31%;">DESCRIPTION</th>
-                    <th style="width: 10%;">QUANTITY</th>
-                    <th style="width: 8%;">UOM</th>
+                    <th style="width: 19%;">ITEM</th>
+                    <th style="width: 24%;">DESCRIPTION</th>
+                    <th style="width: 9%;">QUANTITY</th>
+                    <th style="width: 7%;">UOM</th>
                     <th style="width: 12%;">UNIT PRICE</th>
-                    <th style="width: 12%;">TOTAL PRICE</th>
+                    <th style="width: 11%;">TAX</th>
+                    <th style="width: 13%;">TOTAL PRICE</th>
                 </tr>
             </thead>
             <tbody>
@@ -500,7 +501,9 @@
                     @php
                         $uomName = $item->requestFormItem?->erpProduct?->uom?->uom_name ?: 'Unit';
                         $unitCost = (float)($item->unit_cost ?? 0);
-                        $totalCost = (float)($item->total_cost ?? ($unitCost * (float)($item->qty ?? 1)));
+                        // TOTAL PRICE = qty x unit price; the tax is its own column and summed in the TAX row
+                        $itemTax = (float)($item->tax ?? 0);
+                        $totalCost = $unitCost * (float)($item->qty ?? 1);
                     @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}.</td>
@@ -516,6 +519,10 @@
                             <span style="float: left; font-size: 9px; color: #475569;">IDR</span>
                             {{ number_format($unitCost, 0, ',', '.') }}
                         </td>
+                        <td class="text-right">
+                            <span style="float: left; font-size: 9px; color: #475569;">IDR</span>
+                            {{ number_format($itemTax, 0, ',', '.') }}
+                        </td>
                         <td class="text-right text-bold">
                             <span style="float: left; font-size: 9px; color: #475569;">IDR</span>
                             {{ number_format($totalCost, 0, ',', '.') }}
@@ -523,7 +530,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="text-center" style="padding: 20px; color: #64748b;">Tidak ada rincian item PO.</td>
+                        <td colspan="8" class="text-center" style="padding: 20px; color: #64748b;">Tidak ada rincian item PO.</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -553,6 +560,13 @@
                         <span class="calc-value">
                             <span style="font-size: 9px; font-weight: normal; color: #64748b; margin-right: 4px;">IDR</span>
                             {{ number_format((float)$purchaseOrder->total_po_amount, 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div class="calc-row" style="border-bottom: 1px dashed #cbd5e1; padding-bottom: 6px; margin-bottom: 6px;">
+                        <span class="calc-label">TAX</span>
+                        <span class="calc-value">
+                            <span style="font-size: 9px; font-weight: normal; color: #64748b; margin-right: 4px;">IDR</span>
+                            {{ number_format((float)$purchaseOrder->tax, 0, ',', '.') }}
                         </span>
                     </div>
                     <div class="calc-row" style="padding-top: 4px;">

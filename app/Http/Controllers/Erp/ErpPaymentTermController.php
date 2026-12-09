@@ -83,7 +83,7 @@ class ErpPaymentTermController extends Controller
 
         $paymentTerm->update([
             'name' => $data['name'],
-            'is_active' => $request->has('is_active'),
+            'is_active' => $request->boolean('is_active'),
             'term_schedule' => $schedule
         ]);
 

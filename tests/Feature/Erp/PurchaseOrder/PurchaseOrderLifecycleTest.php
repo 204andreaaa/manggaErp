@@ -70,7 +70,8 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->actingInProject($this->buyer)->get(route('erp.purchase-orders.edit', $po))->assertOk();
 
         $this->put(route('erp.purchase-orders.update', $po), $this->updatePayload([
-            ['request_form_item_id' => $pipa->id, 'qty' => 8, 'unit_cost' => 90_000, 'tax' => 10_000, 'remarks' => 'nego'],
+            // the qty stays the PR qty (= the RF qty here); price and tax change
+            ['request_form_item_id' => $pipa->id, 'qty' => $pipa->qty, 'unit_cost' => 90_000, 'tax' => 10_000, 'remarks' => 'nego'],
         ], ['description' => 'revisi harga']))->assertRedirect(route('erp.purchase-orders.show', $po));
 
         $po->refresh();
@@ -78,10 +79,10 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->assertSame('revisi harga', $po->description);
         $this->assertSame('Cash', $po->payment_method);
         $this->assertCount(1, $po->items);
-        $this->assertEquals(720_000, $po->total_po_amount);
+        $this->assertEquals($pipa->qty * 90_000, $po->total_po_amount);
         $this->assertEquals(10_000, $po->tax);
-        $this->assertEquals(730_000, $po->total_po_amount_with_tax);
-        $this->assertEquals(730_000, $po->items[0]->total_cost);
+        $this->assertEquals($pipa->qty * 90_000 + 10_000, $po->total_po_amount_with_tax);
+        $this->assertEquals($pipa->qty * 90_000 + 10_000, $po->items[0]->total_cost);
 
         $this->put(route('erp.purchase-orders.update', $po), $this->updatePayload([]))->assertSessionHasErrors('items');
         $this->assertCount(1, $po->fresh()->items);
@@ -301,7 +302,7 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
         $this->assertSame($this->admin->id, $po->fresh()->verified_by_id);
 
         $this->actingInProject($this->buyer)->put(route('erp.purchase-orders.update', $po), $this->updatePayload([
-            ['request_form_item_id' => $this->rf->items[0]->id, 'qty' => 1, 'unit_cost' => 1000, 'tax' => 0],
+            ['request_form_item_id' => $this->rf->items[0]->id, 'qty' => $this->rf->items[0]->qty, 'unit_cost' => 1000, 'tax' => 0],
         ]));
 
         $this->assertNull($po->fresh()->verified_by_id);
@@ -449,6 +450,23 @@ class PurchaseOrderLifecycleTest extends PurchaseOrderTestCase
             ->get(route('erp.purchase-orders.print', $po))
             ->assertOk()
             ->assertSee('BATANG');
+    }
+
+    public function test_print_shows_the_tax_per_line_and_in_the_summary(): void
+    {
+        $po = $this->approvedPo();
+        $item = $po->items->first();
+        $item->update(['qty' => 2, 'unit_cost' => 50_000, 'tax' => 11_000, 'total_cost' => 111_000]);
+        $po->update(['total_po_amount' => 100_000, 'tax' => 11_000, 'total_po_amount_with_tax' => 111_000]);
+        $po->items()->whereKeyNot($item->id)->delete();
+
+        $html = $this->actingInProject($this->buyer)
+            ->get(route('erp.purchase-orders.print', $po))->assertOk()->getContent();
+        $this->assertStringContainsString('<th style="width: 11%;">TAX</th>', $html);
+        $this->assertStringContainsString('<span class="calc-label">TAX</span>', $html);
+        // the line shows 2 x 50.000 = 100.000 as total price and 11.000 tax; sub total + tax = total
+        $this->assertMatchesRegularExpression('/IDR<\/span>\s*11\.000\s*<\/td>\s*<td class="text-right text-bold">\s*<span[^>]*>IDR<\/span>\s*100\.000/', $html);
+        $this->assertMatchesRegularExpression('/SUB TOTAL.*?100\.000.*?TAX.*?11\.000.*?TOTAL.*?111\.000/s', $html);
     }
 
     public function test_index_show_and_print_pages_render(): void

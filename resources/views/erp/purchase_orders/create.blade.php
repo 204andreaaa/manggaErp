@@ -290,7 +290,8 @@
                     <span class="fw-semibold">{{ number_format($qty, 2, ',', '.') }}</span>
                   </td>
                   <td>
-                    <input type="number" step="0.01" min="0" max="{{ $qty }}" data-max="{{ $qty }}" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold @error("items.$idx.qty") is-invalid @enderror" value="{{ old("items.$idx.qty", $qty) }}" oninput="calculateRow({{ $idx }})">
+                    {{-- Qty PO follows the PR and cannot be changed here --}}
+                    <input type="number" step="0.01" readonly tabindex="-1" title="Qty PO mengikuti qty PR" data-max="{{ $qty }}" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold bg-light @error("items.$idx.qty") is-invalid @enderror" value="{{ $qty }}">
                     <div class="invalid-feedback qty-feedback">@error("items.$idx.qty"){{ $message }}@enderror</div>
                   </td>
                   <td>

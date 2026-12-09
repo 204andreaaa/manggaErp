@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.31 |
+| **Versi PRD** | 1.32 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -264,12 +264,13 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **PO Request (dashboard procurement):** RF Approved yang punya PR, dengan tombol Buat PO.
 - **Daftar PO:** no PO, tanggal, supplier, gudang tujuan, total + pajak, status, GR, pembayaran lunas. Filter Draft/Approved/Completed.
 - **Detail PO**, **Edit**, **Cetak**. Kop cetakan (logo, nama PT), alamat pengiriman bila gudang tidak punya alamat, serta alamat dan NPWP di Invoice Details diambil dari identitas PT perusahaan aktif.
+- **Pajak di cetakan PO:** tabel barang punya kolom **TAX** (nominal tax per baris) dan TOTAL PRICE = qty × unit price (tanpa tax); ringkasan menampilkan **SUB TOTAL**, **TAX** (jumlah tax semua baris) dan **TOTAL** (= sub total + tax).
 
 **Membuat PO**
 - Oleh procurement, superadmin, atau `purchase_orders.create`.
 - **PO dibuat dari PR:** RF tanpa PR tidak punya tombol Create PO, tidak muncul sebagai "RF Siap Diproses PO" di lonceng procurement, dan membuka form PO-nya dikembalikan dengan pesan "Buat PR dulu…".
 - Hanya item RF yang **ada di PR** dan belum ada di PO aktif (non-Cancelled) yang bisa dipilih.
-- **Qty PO:** terisi otomatis qty PR (kolom "Qty PR") dan **maksimal qty PR**; lebih kecil boleh. Di atas qty PR → isian merah dan tombol simpan mati; server menolak ("Qty PO … melebihi qty PR (maksimal …)", atau "… belum ada di PR" untuk baris yang tidak ada di PR). Edit PO memakai batas yang sama; baris PO lama yang tidak punya PR tidak dibatasi.
+- **Qty PO = qty PR dan tidak bisa diubah:** kolom Qty PO terisi qty PR (kolom "Qty PR") dan terkunci (readonly), baik di buat maupun edit PO. Yang bisa diubah per baris: harga, tax, remarks, atau baris dihapus dari PO. Server menolak qty yang berbeda ("Qty PO … harus sama dengan qty PR (…)") dan baris yang tidak ada di PR ("… belum ada di PR"). Baris PO lama yang tidak punya PR tetap bisa diubah qty-nya.
 - Field: supplier (wajib; alamat, rekening, transfer to, payment terms terisi otomatis), gudang tujuan, contact person, tanggal (wajib), ETA, metode bayar (Bank Transfer/Cash/COD), payment terms, invoice to / attention to (default nama legal PT perusahaan tempat PO dibuat, dan "Finance <nama PT>"), tanda tangan (user role CEO), deskripsi, lampiran.
 - Item: qty, harga satuan, pajak (nominal per baris), remark. Baris qty 0 diabaikan.
 - Total: `total_po_amount` = Σ qty × harga; `tax` = Σ pajak; `total_po_amount_with_tax` = jumlah keduanya.
@@ -388,6 +389,7 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 ### 6.1 Payment Terms (TOP)
 - Field: nama (unik), aktif, jadwal termin (daftar nama + persentase, **total harus 100%**).
 - Contoh: "DP 50% - Pelunasan 50%".
+- **Edit:** modal edit menampilkan jadwal termin yang tersimpan (bisa ubah/tambah/hapus termin; tombol simpan mati bila total ≠ 100%) dan centang **Active** untuk mengaktifkan/menonaktifkan TOP.
 - Dipakai PO untuk membuat termin Payment Advice.
 
 ### 6.2 Payment Advice (PA) dan termin
@@ -933,7 +935,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-09: **507 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-09: **509 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -954,6 +956,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-09 | 1.32 | **PO dan TOP:** qty PO sekarang terkunci = qty PR (readonly di buat/edit PO, server menolak qty berbeda; sebelumnya boleh lebih kecil). Cetakan PO menampilkan kolom TAX per baris dan baris TAX di ringkasan (sebelumnya tax tidak tertulis; TOTAL PRICE per baris diam-diam sudah termasuk tax sehingga tidak cocok dengan SUB TOTAL). Edit TOP diperbaiki: modal edit ada di dalam tabel sehingga browser memindahkan form-nya, jadwal termin tidak tampil, dan menyimpan dengan Active tercentang ditolak validasi (terkirim "on"). Kini modal di luar tabel dan Active mengirim 0/1. |
 | 2026-12-09 | 1.31 | **PR dan PO:** satu RF hanya satu PR (PR kedua ditolak; tombol Create PR hilang). Qty PR maksimal qty RF (isian merah + tombol mati, server menolak); bila kurang, sisanya tidak diajukan/tidak dibeli dan ditandai di modal PR dan detail PR. PR tidak bisa dihapus selama ada PO aktif. PO hanya bisa dibuat dari RF yang punya PR, hanya untuk baris di PR, qty awal = qty PR dan maksimal qty PR (create dan edit; baris PO lama tanpa PR tidak dibatasi). Sebelumnya qty PR/PO tidak dibatasi dan form PO hanya membaca PR pertama. |
 | 2026-12-09 | 1.30 | **RF:** tombol **Edit** per baris item di halaman Buat/Ubah RF (sebelumnya hanya hapus, jadi RF yang ditolak tidak bisa dikoreksi per baris). Riwayat approval: putaran yang ditolak berhenti di langkah yang menolak, langkah sesudahnya tidak ditampilkan (semua dokumen dengan riwayat putaran). Notifikasi approval RF: membuka RF menandai dibaca notifikasinya; approve/reject menandai dibaca notifikasi pelaku dan "menunggu persetujuan" RF itu; daftar tugas "RF menunggu approval" superadmin kini hanya RF yang menunggu dia. |
 | 2026-12-09 | 1.29 | **Hak akses halaman dicek di server** (§9.2): halaman yang sebelumnya terbuka untuk siapa pun yang login kini 403 tanpa haknya — daftar/detail/form/catatan RF, detail PR & item, daftar/detail/cetak/submit PO, Procurement Dashboard, detail/cetak GR, daftar/detail/buat Payment Advice dan termin, Stok, nomor WID berikutnya, daftar WID per project, Absensi/Payroll. Pembuat, owner, approver dan verifikator dokumen tetap bisa membuka dokumennya walau tanpa `.view`. Celah "halaman tanpa cek permission" di Lampiran dihapus. |

@@ -1093,7 +1093,7 @@ class ErpPurchaseOrderController extends Controller
     }
 
     /**
-     * A PO line orders at most what the PR asked for. On create every ordered line must be on
+     * A PO line orders exactly what the PR asked for. On create every ordered line must be on
      * the PR; on edit a line with no PR (a PO made before PRs were required) is left as it is.
      */
     private function checkQtyAgainstPr(array $items, bool $requirePr): void
@@ -1112,8 +1112,8 @@ class ErpPurchaseOrderController extends Controller
                 }
                 continue;
             }
-            if ((float) $item['qty'] > $prQty + 0.00001) {
-                $errors["items.$i.qty"] = 'Qty PO '.($rfItem->product_name ?? '').' melebihi qty PR (maksimal '.rtrim(rtrim(number_format($prQty, 2, '.', ''), '0'), '.').').';
+            if (abs((float) $item['qty'] - $prQty) > 0.00001) {
+                $errors["items.$i.qty"] = 'Qty PO '.($rfItem->product_name ?? '').' harus sama dengan qty PR ('.rtrim(rtrim(number_format($prQty, 2, '.', ''), '0'), '.').').';
             }
         }
         if ($errors) {
