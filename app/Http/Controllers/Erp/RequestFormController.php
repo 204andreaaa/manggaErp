@@ -17,11 +17,14 @@ class RequestFormController extends Controller
 {
     public function index()
     {
+        abort_unless(auth()->user()->hasPermission('request_forms.view'), 403);
+
         return view('erp.request_form.index');
     }
 
     public function datatable(Request $request)
     {
+        abort_unless(auth()->user()->hasPermission('request_forms.view'), 403);
 
         $draw = (int) $request->input('draw', 1);
         $start = (int) $request->input('start', 0);
@@ -497,6 +500,7 @@ class RequestFormController extends Controller
 
     public function show(RequestForm $requestForm)
     {
+        abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$requestForm->approvals()], $requestForm->created_by_id), 403);
 
         // Auto-fix status for RF records submitted prior to status bug fix
         if ($requestForm->status === 'Draft' && $requestForm->currentApprovals()->count() > 0) {

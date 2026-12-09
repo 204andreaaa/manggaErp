@@ -11,6 +11,10 @@ class PurchaseRequestItemController extends Controller
 {
     public function show(PurchaseRequestItem $purchaseRequestItem)
     {
+        $rf = $purchaseRequestItem->purchaseRequest?->requestForm;
+        abort_unless($rf, 404);
+        abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$rf->approvals()], $rf->created_by_id), 403);
+
         $purchaseRequestItem->load(['purchaseRequest.requestForm', 'requestFormItem', 'purchaseOrderItems.purchaseOrder']);
         
         // Find matching details from ErpProduct if possible

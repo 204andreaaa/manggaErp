@@ -245,6 +245,8 @@ class HrEmployeeController extends Controller
 
     public function attendances()
     {
+        abort_unless(auth()->user()->hasPermission('hr_attendances.view'), 403);
+
         return view('erp.hr.coming_soon', [
             'moduleTitle' => 'Absensi & Kehadiran (Attendance)',
             'moduleIcon'  => 'bx-calendar-check',
@@ -254,6 +256,8 @@ class HrEmployeeController extends Controller
 
     public function payroll()
     {
+        abort_unless(auth()->user()->hasPermission('hr_payroll.view'), 403);
+
         return view('erp.hr.coming_soon', [
             'moduleTitle' => 'Payroll & Penggajian Karyawan',
             'moduleIcon'  => 'bx-wallet-alt',

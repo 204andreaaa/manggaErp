@@ -11,6 +11,9 @@ class RequestFormItemController extends Controller
 {
     public function show(RequestFormItem $requestFormItem)
     {
+        abort_unless($requestFormItem->requestForm, 404);
+        abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$requestFormItem->requestForm->approvals()], $requestFormItem->requestForm->created_by_id), 403);
+
         $requestFormItem->load(['requestForm', 'purchaseRequestItems.purchaseRequest']);
         
         $brand = '-';

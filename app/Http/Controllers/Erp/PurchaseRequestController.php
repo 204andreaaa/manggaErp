@@ -68,6 +68,9 @@ class PurchaseRequestController extends Controller
     
     public function show(PurchaseRequest $purchaseRequest)
     {
+        abort_unless($purchaseRequest->requestForm, 404);
+        abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$purchaseRequest->requestForm->approvals()], $purchaseRequest->requestForm->created_by_id), 403);
+
         $purchaseRequest->load([
             'requestForm',
             'items.requestFormItem.erpProduct.brand',

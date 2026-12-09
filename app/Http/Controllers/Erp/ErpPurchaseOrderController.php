@@ -14,8 +14,24 @@ use Illuminate\Support\Facades\DB;
 
 class ErpPurchaseOrderController extends Controller
 {
+    /** PO viewers, plus whoever takes part in it: owner, requester of its RF, approvers. */
+    private function canViewPo(ErpPurchaseOrder $po, string ...$alsoPermissions): bool
+    {
+        $user = auth()->user();
+        foreach (['purchase_orders.view', 'purchase_orders.verify', ...$alsoPermissions] as $permission) {
+            if ($user->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return $this->isInvolvedIn([$po->approvals()], $po->owner_id, $po->requestForm?->created_by_id)
+            || $this->isConfiguredVerifier('po_verification');
+    }
+
     public function dashboard()
     {
+        abort_unless(auth()->user()->hasPermission('purchase_orders.view') || auth()->user()->hasPermission('purchase_orders.create'), 403);
+
         // Display approved RFs that have completed PRs
         $requestForms = RequestForm::where('status', 'Approved')
             ->whereHas('purchaseRequests', function ($q) {
@@ -30,6 +46,8 @@ class ErpPurchaseOrderController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()->hasPermission('purchase_orders.view'), 403);
+
         $purchaseOrders = ErpPurchaseOrder::with(['supplier', 'warehouse'])->latest()->get();
         return view('erp.purchase_orders.index', compact('purchaseOrders'));
     }
@@ -439,6 +457,8 @@ class ErpPurchaseOrderController extends Controller
 
     public function show(ErpPurchaseOrder $purchaseOrder)
     {
+        abort_unless($this->canViewPo($purchaseOrder), 403);
+
         $purchaseOrder->load([
             'requestForm', 
             'supplier', 
@@ -478,6 +498,8 @@ class ErpPurchaseOrderController extends Controller
 
     public function print(ErpPurchaseOrder $purchaseOrder)
     {
+        abort_unless($this->canViewPo($purchaseOrder, 'purchase_orders.print'), 403);
+
         $purchaseOrder->load([
             'supplier', 
             'warehouse',
@@ -491,6 +513,11 @@ class ErpPurchaseOrderController extends Controller
 
     public function submit(ErpPurchaseOrder $purchaseOrder)
     {
+        abort_unless(
+            auth()->user()->hasPermission('purchase_orders.submit') || (int) $purchaseOrder->owner_id === (int) auth()->id(),
+            403
+        );
+
         return DB::transaction(function () use ($purchaseOrder) {
             // Lock the row so two concurrent submits can't both pass the checks below.
             $purchaseOrder = ErpPurchaseOrder::where('id', $purchaseOrder->id)->lockForUpdate()->firstOrFail();

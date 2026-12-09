@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.28 |
+| **Versi PRD** | 1.29 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -617,6 +617,15 @@ Perusahaan (tenant = satu PT, database sendiri; mis. Mandau, Imprima)   ← kop 
 - Permission dipilih lewat checkbox per grup menu (sumber: `config/menu.php`).
 - Sub-master produk (Product Family/Type/Model, Brand, UOM, Currency) tidak punya permission sendiri: menunya tetap bisa dicentang, tapi izin ubah datanya mengikuti `products.*` (tertulis di bawah menunya).
 - Daftar lengkap di [§12.1](#121-daftar-permission).
+- **Setiap halaman dicek di server**, bukan hanya disembunyikan dari menu: membuka URL langsung (mis. `/erp/purchase-orders/5`) tanpa haknya → **403**. Aturan buka dokumen = permission `.view` modulnya **atau** orang yang terlibat di dokumen itu:
+  - **Request Form, PR, item RF/PR, catatan & lampiran RF:** `request_forms.view` (default semua role), atau pembuat RF / approver RF.
+  - **PO:** daftar dan Procurement Dashboard `purchase_orders.view` (dashboard juga `.create`); detail dan cetak `purchase_orders.view` / `.verify` (cetak juga `.print`), atau owner PO, pembuat RF-nya, approver PO, verifikator PO di Approval Config. **Submit PO:** `purchase_orders.submit` atau owner PO.
+  - **GR:** detail dan cetak `goods_receipts.view` / `.verify` (cetak juga `.print`), atau owner GR, verifikator GR di Approval Config.
+  - **Payment Advice:** daftar `payment_advices.view` atau `payment_advice_details.view`; detail PA dan termin: itu, atau owner PA dan approver PA / termin. Buat PA manual: `payment_advices.update`.
+  - **Stok:** `stocks.view`. **WID:** nomor WID berikutnya `work_items.create` / `budgets.create`; daftar WID per project `work_items.view` / `budgets.view` / `request_forms.create`. **Absensi / Payroll** (halaman "segera hadir"): `hr_attendances.view` / `hr_payroll.view`.
+  - **Dashboard utama** tetap terbuka untuk semua user (halaman awal); angka di dalamnya disaring per role.
+- "Terlibat" untuk approver = ditugaskan langsung, lewat role-nya, atau yang benar-benar menyetujui (override).
+- ID di URL tetap angka; yang menjaga data adalah pengecekan di atas.
 
 ### 9.3 Departemen
 - Field: kode (unik, huruf besar), nama, deskripsi, status.
@@ -917,7 +926,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-09: **497 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-09: **499 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -938,6 +947,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-09 | 1.29 | **Hak akses halaman dicek di server** (§9.2): halaman yang sebelumnya terbuka untuk siapa pun yang login kini 403 tanpa haknya — daftar/detail/form/catatan RF, detail PR & item, daftar/detail/cetak/submit PO, Procurement Dashboard, detail/cetak GR, daftar/detail/buat Payment Advice dan termin, Stok, nomor WID berikutnya, daftar WID per project, Absensi/Payroll. Pembuat, owner, approver dan verifikator dokumen tetap bisa membuka dokumennya walau tanpa `.view`. Celah "halaman tanpa cek permission" di Lampiran dihapus. |
 | 2026-12-09 | 1.28 | **Master Area & Work Type** (§10.3, tabel master `budget_lookups`, superadmin): Area dan Work Type di Annual Budget Plan dipilih dari dropdown (sebelumnya teks bebas); isi awal Work Type CME/FO/ITC + nilai yang sudah dipakai tiap perusahaan; nilai terpakai hanya bisa dinonaktifkan. **Form WID** (§7.4): placeholder nama = area (Sumatra, Jabodetabek); jatah habis → info + Save mati; nominal di atas sisa jatah → pesan dan Save mati, tidak lagi dipotong otomatis ke sisa jatah; saat edit alokasi WID itu sendiri ikut dihitung. |
 | 2026-12-08 | 1.27 | **Barang Keluar & Pengembalian** (§5.5.1): kirim barang dari gudang ke WID di lokasi tertentu (lokasi teks bebas, penerima wajib), Recorded → Issued (verifikasi mengurangi stok baris supplier), sisa dikembalikan lewat Pengembalian (Recorded → Received menambah stok baris yang sama); pemakaian = keluar − kembali, tampil di Barang Keluar dan tab **Material Gudang** di WID/Sub Project/Budget Parent. Permission `goods_issues.*` (Head of Logistic penuh, Logistik view/create, lewat migrasi master). `erp:sync-stocks` memutar ulang dokumen ini, `erp:reset-test-data` ikut mengosongkannya. |
 | 2026-12-08 | 1.26 | **Stok:** field baru **Min. Stok** di master Produk; status *Low Stock* di halaman stok kini mengikuti Min. Stok (dicek per baris supplier) menggantikan batas tetap 10; produk tanpa minimum hanya *In Stock* / *Out of Stock*. Filter gudang di halaman stok kini menampilkan kode gudang (sebelumnya kurung kosong). Migrasi tenant `min_stock` di `erp_products`. |
@@ -1017,8 +1027,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Data transaksi di lokal dan server masih data testing; dibersihkan dengan `erp:reset-test-data` (§13.3) sebelum testing bersama.
 
 **Hak akses**
-- Masih ada halaman yang tidak mengecek permission di server: submit PO, halaman cetak PO/GR, dashboard, daftar WID per project.
-- Permission `projects.*`, `hr_attendances.*`, `hr_payroll.*`, `custom_reports.create/export/delete` ada di menu Role tapi tidak dicek di kode.
+- Permission `projects.*` (halaman Project hanya superadmin), `hr_attendances.manage`, `hr_payroll.manage`, `custom_reports.create/export/delete` ada di menu Role tapi tidak dicek di kode.
 - Approver level 1 kasbon dan expense ("KAM Approval") lama masih ke Sesa (GA) sampai `erp:approval-kam-defaults --execute` dijalankan; sesudahnya ke KAM customer masing-masing. Langkah KAM yang jatuh ke role admin (customer tanpa KAM) belum mengirim notifikasi ke admin.
 - Notifikasi dan tombol Approve di riwayat approval hanya untuk user yang ditunjuk. Konfigurasi lama yang masih ditujukan ke role (ditandai "Ganti ke user") perlu diganti ke user.
 

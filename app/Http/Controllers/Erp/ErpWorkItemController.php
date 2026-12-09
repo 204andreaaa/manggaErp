@@ -102,6 +102,8 @@ class ErpWorkItemController extends Controller
 
     public function getNextWidCode(Request $r)
     {
+        abort_unless(auth()->user()->hasPermission('work_items.create') || auth()->user()->hasPermission('budgets.create'), 403);
+
         $subProjectId = $r->input('sub_project_id');
         $subProject = ErpSubProject::find($subProjectId);
         if (!$subProject) {
@@ -276,6 +278,9 @@ class ErpWorkItemController extends Controller
     // Ajax helper for Request Form to load WIDs
     public function getWorkItemsByProject(Request $r)
     {
+        $u = auth()->user();
+        abort_unless($u->hasPermission('work_items.view') || $u->hasPermission('budgets.view') || $u->hasPermission('request_forms.create'), 403);
+
         $wids = ErpWorkItem::with('subProject.budgetParent')
             ->where('remaining_budget', '>', 0)
             ->get()

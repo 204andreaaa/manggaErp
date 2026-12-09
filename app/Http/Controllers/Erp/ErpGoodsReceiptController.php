@@ -136,8 +136,22 @@ class ErpGoodsReceiptController extends Controller
         }
     }
 
+    /** GR viewers, plus its owner and the GR verifier (Approval Config or `goods_receipts.verify`). */
+    private function canViewGr(ErpGoodsReceipt $gr, string ...$alsoPermissions): bool
+    {
+        foreach (['goods_receipts.view', 'goods_receipts.verify', ...$alsoPermissions] as $permission) {
+            if (auth()->user()->hasPermission($permission)) {
+                return true;
+            }
+        }
+
+        return $this->isInvolvedIn([], $gr->owner_id) || $this->isConfiguredVerifier('gr_verification');
+    }
+
     public function show(ErpGoodsReceipt $goodsReceipt)
     {
+        abort_unless($this->canViewGr($goodsReceipt), 403);
+
         $goodsReceipt->load([
             'purchaseOrder',
             'supplier',
@@ -157,6 +171,8 @@ class ErpGoodsReceiptController extends Controller
 
     public function print(ErpGoodsReceipt $goodsReceipt)
     {
+        abort_unless($this->canViewGr($goodsReceipt, 'goods_receipts.print'), 403);
+
         $goodsReceipt->load([
             'purchaseOrder.warehouse',
             'supplier',

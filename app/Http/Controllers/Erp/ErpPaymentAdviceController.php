@@ -14,15 +14,29 @@ use Illuminate\Support\Facades\DB;
 
 class ErpPaymentAdviceController extends Controller
 {
+    private function canSeeList(): bool
+    {
+        return auth()->user()->hasPermission('payment_advices.view') || auth()->user()->hasPermission('payment_advice_details.view');
+    }
+
+    /** PA viewers, plus the owner and whoever is on an approval step of the PA or one of its termins. */
+    private function canViewPa(ErpPaymentAdvice $pa): bool
+    {
+        return $this->canSeeList() || $this->isInvolvedIn([
+            $pa->approvals(),
+            \App\Models\Erp\ErpApproval::whereIn('payment_advice_detail_id', $pa->details()->select('id')),
+        ], $pa->owner_id);
+    }
+
     public function index()
     {
-        if (!auth()->check()) abort(401);
+        abort_unless($this->canSeeList(), 403);
         return view('erp.payment_advices.index');
     }
 
     public function datatable(Request $r)
     {
-        if (!auth()->check()) abort(401);
+        abort_unless($this->canSeeList(), 403);
 
         try {
             $draw   = (int) $r->input('draw', 1);
@@ -83,6 +97,8 @@ class ErpPaymentAdviceController extends Controller
 
     public function create(Request $request)
     {
+        abort_unless(auth()->user()->hasPermission('payment_advices.update'), 403, 'Hanya tim Finance yang berhak membuat Payment Advice.');
+
         $poId = $request->input('po_id');
         $grId = $request->input('gr_id');
 
@@ -298,6 +314,8 @@ class ErpPaymentAdviceController extends Controller
 
     public function show(ErpPaymentAdvice $paymentAdvice)
     {
+        abort_unless($this->canViewPa($paymentAdvice), 403);
+
         $paymentAdvice->load([
             'purchaseOrder',
             'supplier',
@@ -314,6 +332,8 @@ class ErpPaymentAdviceController extends Controller
 
     public function showDetail(ErpPaymentAdviceDetail $paymentAdviceDetail)
     {
+        abort_unless($paymentAdviceDetail->paymentAdvice && $this->canViewPa($paymentAdviceDetail->paymentAdvice), 403);
+
         $paymentAdviceDetail->load([
             'paymentAdvice.purchaseOrder',
             'paymentAdvice.supplier',

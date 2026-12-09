@@ -12,7 +12,7 @@ class ErpStockController extends Controller
 {
     public function index(Request $request)
     {
-        if (!auth()->check()) abort(401);
+        abort_unless(auth()->user()->hasPermission('stocks.view'), 403);
 
         $warehouses = ErpWarehouse::where('is_active', true)->orderBy('name')->get();
         $products = ErpProduct::where('is_active', true)->orderBy('name')->get();
@@ -22,7 +22,7 @@ class ErpStockController extends Controller
 
     public function datatable(Request $r)
     {
-        if (!auth()->check()) abort(401);
+        abort_unless(auth()->user()->hasPermission('stocks.view'), 403);
 
         try {
             $draw        = (int) $r->input('draw', 1);

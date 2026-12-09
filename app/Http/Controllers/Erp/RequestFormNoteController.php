@@ -10,6 +10,8 @@ class RequestFormNoteController extends Controller
 {
     public function storeNote(Request $request, RequestForm $requestForm)
     {
+        abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$requestForm->approvals()], $requestForm->created_by_id), 403);
+
         $request->validate([
             'content' => 'required|string',
         ]);
@@ -25,6 +27,8 @@ class RequestFormNoteController extends Controller
 
     public function storeAttachment(Request $request, RequestForm $requestForm)
     {
+        abort_unless(auth()->user()->hasPermission('request_forms.view') || $this->isInvolvedIn([$requestForm->approvals()], $requestForm->created_by_id), 403);
+
         $request->validate([
             'file' => 'required|file|mimes:jpg,jpeg,png,pdf|max:10240', // 10MB max
         ]);
