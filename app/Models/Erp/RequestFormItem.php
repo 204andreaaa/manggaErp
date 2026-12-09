@@ -57,6 +57,15 @@ class RequestFormItem extends Model
         return $this->hasMany(PurchaseRequestItem::class, 'request_form_item_id');
     }
 
+    /**
+     * Qty of this line put on a PR (deleted PRs not counted). An RF has one PR; older RFs may
+     * have several, so this is the total. A PO line may order up to this much.
+     */
+    public function prQty(): float
+    {
+        return (float) $this->purchaseRequestItems()->whereHas('purchaseRequest')->sum('pr_requested_qty');
+    }
+
     public function purchaseOrderItems()
     {
         return $this->hasMany(ErpPurchaseOrderItem::class, 'request_form_item_id');

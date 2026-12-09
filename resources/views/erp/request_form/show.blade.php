@@ -96,11 +96,16 @@
       
       @php
         $authUser = auth()->user();
-        $canCreatePr = $rf->status === 'Approved' && $authUser->hasPermission('request_forms.create_pr');
-        // Sama dengan syarat halaman Create PO: masih ada item RF yang belum masuk PO aktif (selain Cancelled)
+        // Satu RF hanya satu PR
+        $canCreatePr = $rf->status === 'Approved' && $authUser->hasPermission('request_forms.create_pr')
+          && $rf->purchaseRequests->isEmpty();
+        // Sama dengan syarat halaman Create PO: ada item di PR yang belum masuk PO aktif (selain Cancelled)
         $canCreatePo = $rf->status === 'Approved'
           && $authUser->hasPermission('purchase_orders.create')
-          && $rf->items()->whereDoesntHave('purchaseOrderItems', fn ($q) => $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled')))->exists();
+          && $rf->items()->whereHas('purchaseRequestItems', fn ($q) => $q->whereHas('purchaseRequest'))
+               ->whereDoesntHave('purchaseOrderItems', fn ($q) => $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled')))->exists();
+        // PR tidak bisa dihapus selama ada PO aktif
+        $hasActivePo = $rf->purchaseOrders()->where('status', '!=', 'Cancelled')->exists();
       @endphp
       
       @if($canCreatePr)
@@ -640,10 +645,14 @@
                     <tr>
                       @if($canDeletePr)
                         <td>
+                          @if($hasActivePo)
+                            <span class="text-muted small" title="Sudah ada PO aktif; cancel PO-nya dulu untuk menghapus PR">-</span>
+                          @else
                           <form action="{{ route('erp.purchase-requests.destroy', $pr) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus PR ini?')">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2"><i class="bx bx-trash me-1"></i>Del</button>
                           </form>
+                          @endif
                         </td>
                       @endif
                       <td>
@@ -845,6 +854,11 @@
               <label class="form-label fw-bold text-dark mb-0">Rincian Barang PR (Line Items)</label>
               <span class="text-muted small">Tentukan jumlah qty yang mau dipesan di PR ini.</span>
             </div>
+            <div class="alert alert-warning small py-2 mb-2">
+              <i class="bx bx-info-circle me-1"></i>
+              Satu RF hanya bisa dibuat <b>satu PR</b>. Qty PR maksimal sama dengan qty RF. Barang yang tidak dicentang,
+              atau sisa qty jika qty PR lebih kecil dari qty RF, <b>tidak diajukan dan tidak akan dibeli</b>.
+            </div>
 
             <div class="table-responsive border rounded-3 overflow-hidden shadow-sm">
               <table class="table table-hover align-middle mb-0">
@@ -881,10 +895,11 @@
                         <input type="hidden" name="items[{{ $index }}][request_form_item_id]" value="{{ $item->id }}" {{ $isSelected ? '' : 'disabled' }}>
                         <input type="hidden" name="items[{{ $index }}][required_qty]" value="{{ $item->qty }}" {{ $isSelected ? '' : 'disabled' }}>
                         <input type="number" step="0.01" min="0.01" 
-                          name="items[{{ $index }}][pr_requested_qty]" 
+                          max="{{ (float) $item->qty }}" data-rf-qty="{{ (float) $item->qty }}" name="items[{{ $index }}][pr_requested_qty]" 
                           value="{{ number_format($remainingQty > 0 ? $remainingQty : $item->qty, 2, '.', '') }}" 
-                          class="form-control form-control-sm text-end fw-bold text-primary" 
+                          class="form-control form-control-sm text-end fw-bold text-primary pr-qty-input" 
                           {{ $isSelected ? '' : 'disabled' }}>
+                        <div class="small text-end mt-1 pr-qty-note"></div>
                       </td>
                     </tr>
                   @endforeach
@@ -896,7 +911,7 @@
 
         <div class="modal-footer bg-light border-top py-3 px-4">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary px-4">
+          <button type="submit" class="btn btn-primary px-4" id="btnCreatePr">
             <i class="bx bx-check me-1"></i>Buat Purchase Request
           </button>
         </div>
@@ -1023,6 +1038,45 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   // PR Item Checkbox toggle logic
+  // PR qty per line: over the RF qty turns red and disables Save; less than the RF qty (or an
+  // unticked line) shows that the rest is not requested and will not be bought.
+  function checkPrQty() {
+    let bad = false;
+    let any = false;
+    document.querySelectorAll('#createPrModal .pr-qty-input').forEach(function(input) {
+      const note = input.parentElement.querySelector('.pr-qty-note');
+      const rfQty = parseFloat(input.dataset.rfQty) || 0;
+      const fmt = (n) => n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+      input.classList.remove('is-invalid');
+      note.className = 'small text-end mt-1 pr-qty-note';
+      if (input.disabled) {
+        note.classList.add('text-muted');
+        note.textContent = 'Tidak diajukan, tidak dibeli';
+        return;
+      }
+      any = true;
+      const qty = parseFloat(input.value) || 0;
+      if (qty <= 0) {
+        bad = true;
+        input.classList.add('is-invalid');
+        note.classList.add('text-danger');
+        note.textContent = 'Qty harus lebih dari 0';
+      } else if (qty > rfQty + 0.00001) {
+        bad = true;
+        input.classList.add('is-invalid');
+        note.classList.add('text-danger');
+        note.textContent = 'Melebihi qty RF (maks ' + fmt(rfQty) + ')';
+      } else if (qty < rfQty - 0.00001) {
+        note.classList.add('text-warning');
+        note.textContent = 'Sisa ' + fmt(rfQty - qty) + ' tidak diajukan / tidak dibeli';
+      } else {
+        note.textContent = '';
+      }
+    });
+    const btn = document.getElementById('btnCreatePr');
+    if (btn) btn.disabled = bad || !any;
+  }
+
   document.querySelectorAll('.pr-item-toggle').forEach(function(checkbox) {
     checkbox.addEventListener('change', function() {
       const row = this.closest('tr');
@@ -1030,8 +1084,13 @@ document.addEventListener('DOMContentLoaded', function () {
       inputs.forEach(input => {
         input.disabled = !this.checked;
       });
+      checkPrQty();
     });
   });
+  document.querySelectorAll('#createPrModal .pr-qty-input').forEach(function(input) {
+    input.addEventListener('input', checkPrQty);
+  });
+  checkPrQty();
 
   const selectAllPr = document.getElementById('selectAllPrItems');
   if (selectAllPr) {

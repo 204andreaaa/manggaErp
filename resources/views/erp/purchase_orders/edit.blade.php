@@ -265,7 +265,7 @@
                 <th>RF Detail</th>
                 <th>Product Name</th>
                 <th>UOM</th>
-                <th style="width: 110px;">Qty Req</th>
+                <th style="width: 110px;">Qty PR</th>
                 <th style="width: 120px;">Qty PO</th>
                 <th style="width: 150px;">Unit Cost (Rp)</th>
                 <th style="width: 120px;">Tax (Rp)</th>
@@ -281,6 +281,8 @@
                   $productName = $rfItem ? $rfItem->product_name : ($rfItem?->erpProduct?->name ?? '-');
                   $uomName = $poItem->uom ?: ($rfItem?->erpProduct?->uom?->uom_name ?: ($rfItem?->uom ?: '-'));
                   $initTotal = ($poItem->qty * $poItem->unit_cost) + ($poItem->tax ?: 0);
+                  // the PO may order up to the PR qty (a PO made before PRs were required has none)
+                  $prQty = $rfItem ? $rfItem->prQty() : 0;
                 @endphp
                 <tr data-row="{{ $idx }}">
                   <td>
@@ -294,10 +296,11 @@
                     <span class="badge bg-label-secondary">{{ $uomName }}</span>
                   </td>
                   <td>
-                    <span class="fw-semibold">{{ number_format($rfItem ? $rfItem->qty : $poItem->qty, 2, ',', '.') }}</span>
+                    <span class="fw-semibold">{{ number_format($prQty > 0 ? $prQty : ($rfItem ? $rfItem->qty : $poItem->qty), 2, ',', '.') }}</span>
                   </td>
                   <td>
-                    <input type="number" step="0.01" name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold" value="{{ old("items.$idx.qty", $poItem->qty) }}" oninput="calculateRow({{ $idx }})">
+                    <input type="number" step="0.01" min="0" @if($prQty > 0) max="{{ $prQty }}" data-max="{{ $prQty }}" @endif name="items[{{ $idx }}][qty]" class="form-control form-control-sm rounded-2 item-qty fw-bold @error("items.$idx.qty") is-invalid @enderror" value="{{ old("items.$idx.qty", $poItem->qty) }}" oninput="calculateRow({{ $idx }})">
+                    <div class="invalid-feedback qty-feedback">@error("items.$idx.qty"){{ $message }}@enderror</div>
                   </td>
                   <td>
                     <input type="number" step="0.01" name="items[{{ $idx }}][unit_cost]" class="form-control form-control-sm rounded-2 item-cost" value="{{ old("items.$idx.unit_cost", $poItem->unit_cost) }}" oninput="calculateRow({{ $idx }})">
@@ -455,9 +458,27 @@
     if (row) {
       row.remove();
     }
+    checkPoQty();
+  }
+
+  // Qty PO may not exceed the PR qty: the line turns red and Save is disabled.
+  function checkPoQty() {
+    let bad = false;
+    document.querySelectorAll('tr[data-row] .item-qty').forEach((input) => {
+      const max = parseFloat(input.dataset.max);
+      const qty = parseFloat(input.value) || 0;
+      const over = !isNaN(max) && qty > max + 0.00001;
+      input.classList.toggle('is-invalid', over);
+      const fb = input.parentElement.querySelector('.qty-feedback');
+      if (fb && over) fb.textContent = 'Melebihi qty PR (maksimal ' + max.toLocaleString('id-ID') + ').';
+      if (over) bad = true;
+    });
+    const btn = document.getElementById('btnSubmit');
+    if (btn) btn.disabled = bad;
   }
 
   function calculateRow(idx) {
+    checkPoQty();
     const row = document.querySelector(`tr[data-row="${idx}"]`);
     if (!row) return;
 

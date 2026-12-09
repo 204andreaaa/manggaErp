@@ -31,6 +31,23 @@ class PurchaseRequestController extends Controller
             'items.*.required_qty' => 'required|numeric',
         ]);
 
+        // One PR per RF, so the PO has a single source. Lines left out, or ordered for less
+        // than the RF asked, are not bought: the rest is simply not requested.
+        if ($requestForm->purchaseRequests()->exists()) {
+            return redirect()->back()->with('error', 'Request Form ini sudah punya PR. Satu RF hanya boleh satu PR; hapus PR yang ada dulu jika perlu diganti.');
+        }
+        $rfItems = $requestForm->items()->get(['id', 'qty', 'product_name'])->keyBy('id');
+        $over = [];
+        foreach ($data['items'] as $item) {
+            $rfItem = $rfItems[$item['request_form_item_id']];
+            if ((float) $item['pr_requested_qty'] > (float) $rfItem->qty + 0.00001) {
+                $over[] = $rfItem->product_name.' (maksimal '.rtrim(rtrim(number_format((float) $rfItem->qty, 2, '.', ''), '0'), '.').')';
+            }
+        }
+        if ($over) {
+            return redirect()->back()->with('error', 'Qty PR tidak boleh melebihi qty RF: '.implode(', ', $over).'.');
+        }
+
         DB::transaction(function () use ($data, $requestForm, $request) {
             $pr = PurchaseRequest::create([
                 'pr_no' => $this->generatePrNo(),
@@ -88,6 +105,12 @@ class PurchaseRequestController extends Controller
             403,
             'Hanya divisi Logistik atau Super Admin yang berhak menghapus Purchase Request ini.'
         );
+
+        // The PO is made from this PR; it stays while a PO on the RF is still active.
+        $activePo = $purchaseRequest->requestForm?->purchaseOrders()->where('status', '!=', 'Cancelled')->pluck('po_no');
+        if ($activePo && $activePo->isNotEmpty()) {
+            return redirect()->back()->with('error', 'PR tidak dapat dihapus karena sudah ada PO ('.$activePo->join(', ').'). Cancel PO-nya terlebih dahulu.');
+        }
 
         DB::transaction(function() use ($purchaseRequest) {
             foreach ($purchaseRequest->items as $prItem) {

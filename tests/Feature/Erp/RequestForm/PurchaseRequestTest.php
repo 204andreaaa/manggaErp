@@ -24,7 +24,7 @@ class PurchaseRequestTest extends ErpTestCase
         return ['request_form_item_id' => $item->id, 'pr_requested_qty' => $qty, 'required_qty' => (float) $item->qty];
     }
 
-    public function test_logistik_creates_partial_then_full_pr_and_rf_item_statuses_follow(): void
+    public function test_logistik_creates_one_pr_and_rf_item_statuses_follow(): void
     {
         $requester = $this->makeUser('staff');
         $logistik = $this->makeUser('logistik');
@@ -50,12 +50,13 @@ class PurchaseRequestTest extends ErpTestCase
         $this->assertSame(['4.00', 'Ordered'], [$a->fresh()->qty_fulfilled, $a->fresh()->status]);
         $this->assertSame(['4.00', 'Completed'], [$b->fresh()->qty_fulfilled, $b->fresh()->status]);
 
-        // Second PR for the rest of A completes it.
-        $this->postPr($logistik, $rf, [$this->line($a, 6)])->assertSessionHas('success');
-        $this->assertSame(['10.00', 'Completed'], [$a->fresh()->qty_fulfilled, $a->fresh()->status]);
-        $this->assertStringEndsWith('-00002', PurchaseRequest::latest('id')->first()->pr_no);
+        // One PR per RF: the rest of A (6) is not requested, and a second PR is refused.
+        $this->postPr($logistik, $rf, [$this->line($a, 6)])->assertSessionHas('error');
+        $this->assertSame(1, PurchaseRequest::count());
+        $this->assertSame(['4.00', 'Ordered'], [$a->fresh()->qty_fulfilled, $a->fresh()->status]);
 
-        $this->get(route('erp.purchase-requests.show', $pr))->assertOk()->assertSee($pr->pr_no);
+        $this->get(route('erp.purchase-requests.show', $pr))->assertOk()->assertSee($pr->pr_no)
+            ->assertSee('sisa 6,00 tidak diajukan / tidak dibeli');
         $this->get(route('erp.purchase-request-items.show', $pr->items->first()))->assertOk();
         $this->get(route('erp.request-form.show', $rf))->assertOk()->assertSee($pr->pr_no);
     }
@@ -127,20 +128,58 @@ class PurchaseRequestTest extends ErpTestCase
         $item = $rf->items->first();
 
         $this->postPr($logistik, $rf, [$this->line($item, 3)]);
-        $this->postPr($logistik, $rf, [$this->line($item, 7)]);
-        [$first, $second] = PurchaseRequest::orderBy('id')->get();
-        $this->assertSame('Completed', $item->fresh()->status);
-
-        $this->actingInProject($logistik)->from(route('erp.request-form.show', $rf))
-            ->delete(route('erp.purchase-requests.destroy', $second))
-            ->assertRedirect(route('erp.request-form.show', $rf))
-            ->assertSessionHas('success');
-        $this->assertSoftDeleted($second);
+        $pr = PurchaseRequest::sole();
         $this->assertSame(['3.00', 'Ordered'], [$item->fresh()->qty_fulfilled, $item->fresh()->status]);
 
-        $this->delete(route('erp.purchase-requests.destroy', $first))->assertSessionHas('success');
+        $this->actingInProject($logistik)->from(route('erp.request-form.show', $rf))
+            ->delete(route('erp.purchase-requests.destroy', $pr))
+            ->assertRedirect(route('erp.request-form.show', $rf))
+            ->assertSessionHas('success');
+        $this->assertSoftDeleted($pr);
         $this->assertSame(['0.00', 'Requested'], [$item->fresh()->qty_fulfilled, $item->fresh()->status]);
         $this->assertSame(0, PurchaseRequest::count());
+
+        // once deleted, the RF can get a new PR
+        $this->postPr($logistik, $rf, [$this->line($item, 10)])->assertSessionHas('success');
+        $this->assertSame(['10.00', 'Completed'], [$item->fresh()->qty_fulfilled, $item->fresh()->status]);
+    }
+
+    public function test_pr_qty_cannot_exceed_the_rf_qty(): void
+    {
+        $logistik = $this->makeUser('logistik');
+        $rf = $this->approvedRf($this->makeUser('staff'), [$this->itemPayload(['product_name' => 'Kabel', 'qty' => 10])]);
+        $item = $rf->items->first();
+
+        $this->postPr($logistik, $rf, [$this->line($item, 10.5)])
+            ->assertSessionHas('error', 'Qty PR tidak boleh melebihi qty RF: Kabel (maksimal 10).');
+        $this->assertSame(0, PurchaseRequest::count());
+        $this->assertSame(['0.00', 'Requested'], [$item->fresh()->qty_fulfilled, $item->fresh()->status]);
+
+        // the modal: max on the input, the note, and the checker that disables Save
+        $this->actingInProject($logistik)->get(route('erp.request-form.show', $rf))->assertOk()
+            ->assertSee('data-rf-qty="10"', false)
+            ->assertSee('function checkPrQty()', false)
+            ->assertSee('tidak diajukan dan tidak akan dibeli', false);
+    }
+
+    public function test_a_pr_with_an_active_po_cannot_be_deleted_and_the_rf_gets_no_second_pr(): void
+    {
+        $logistik = $this->makeUser('logistik');
+        $rf = $this->approvedRf($this->makeUser('staff'));
+        $item = $rf->items->first();
+        $this->postPr($logistik, $rf, [$this->line($item, 1)]);
+        $pr = PurchaseRequest::sole();
+
+        $show = $this->actingInProject($logistik)->get(route('erp.request-form.show', $rf))->getContent();
+        $this->assertStringNotContainsString('data-bs-target="#createPrModal"', $show, 'no Create PR once the RF has one');
+
+        $po = \App\Models\Erp\ErpPurchaseOrder::create(['po_no' => 'PO-PRDEL-'.$rf->id, 'request_form_id' => $rf->id, 'status' => 'Draft']);
+        $this->actingInProject($logistik)->delete(route('erp.purchase-requests.destroy', $pr))
+            ->assertSessionHas('error', 'PR tidak dapat dihapus karena sudah ada PO (PO-PRDEL-'.$rf->id.'). Cancel PO-nya terlebih dahulu.');
+        $this->assertNotSoftDeleted($pr);
+
+        $po->update(['status' => 'Cancelled']);
+        $this->delete(route('erp.purchase-requests.destroy', $pr))->assertSessionHas('success');
     }
 
     public function test_user_without_delete_pr_permission_cannot_delete_a_pr(): void

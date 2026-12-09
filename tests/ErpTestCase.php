@@ -137,6 +137,26 @@ abstract class ErpTestCase extends TestCase
         return $department;
     }
 
+    /**
+     * Put the RF on its (one) PR, every line at its full RF qty unless `$qty` [item id => qty]
+     * says otherwise. A PO can only be made from lines on the PR.
+     */
+    protected function addPr(\App\Models\Erp\RequestForm $rf, array $qty = []): \App\Models\Erp\PurchaseRequest
+    {
+        $pr = \App\Models\Erp\PurchaseRequest::create([
+            'pr_no' => 'PR-T-'.Str::random(8), 'request_form_id' => $rf->id, 'requestor' => 'Test',
+            'pr_date' => now(), 'status' => 'Submitted', 'expense_type_id' => $rf->expense_type_id,
+        ]);
+        foreach ($rf->items()->get() as $item) {
+            $pr->items()->create([
+                'request_form_item_id' => $item->id, 'required_qty' => $item->qty,
+                'pr_requested_qty' => $qty[$item->id] ?? $item->qty,
+            ]);
+        }
+
+        return $pr;
+    }
+
     /** Log in as `$user` inside the test project (what picking a project does). */
     protected function actingInProject(User $user): static
     {

@@ -176,7 +176,9 @@ class NotificationController extends Controller
         // 2c. ACTIONABLE: RF Approved -> Buat Purchase Order (PO) (Procurement)
         // ==========================================
         if ($user->hasRole('superadmin') || $user->hasRole('procurement')) {
+            // a PO is made from the RF's PR, so only RFs that already have one
             $approvedRfsWithoutPo = RequestForm::where('status', 'Approved')
+                ->whereHas('purchaseRequests')
                 ->whereDoesntHave('purchaseOrders')
                 ->latest()
                 ->limit(10)

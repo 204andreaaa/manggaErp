@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.30 |
+| **Versi PRD** | 1.31 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -250,10 +250,14 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 ### 5.2 Purchase Request (PR)
 - **Dibuat oleh:** logistik, superadmin, atau permission `request_forms.create_pr`, dari RF yang **Approved**.
+- **Satu RF hanya satu PR.** Setelah RF punya PR, tombol Create PR hilang dan server menolak PR kedua. Untuk mengganti PR, hapus PR yang ada dulu.
 - **Isi:** pilih item RF dan qty yang diminta (default sisa qty yang belum terpenuhi). Jenis biaya PR mengikuti RF (tidak dipilih lagi).
-- **Efek:** `qty_fulfilled` item RF bertambah, status item jadi Ordered/Completed. Status PR selalu *Submitted*.
-- **Hapus PR:** logistik/superadmin/`request_forms.delete_pr`. Qty terpenuhi dikembalikan.
+- **Batas qty:** qty PR per baris lebih dari 0 dan **maksimal qty RF**. Di modal, qty di atas qty RF membuat isian merah ("Melebihi qty RF (maks …)") dan tombol Buat PR mati; server juga menolak ("Qty PR tidak boleh melebihi qty RF: …").
+- **Kurang dari RF:** boleh. Sisanya **tidak diajukan dan tidak dibeli** (tidak ada PR susulan). Modal menampilkan catatan "Sisa X tidak diajukan / tidak dibeli" per baris dan "Tidak diajukan, tidak dibeli" untuk baris yang tidak dicentang; halaman detail PR menampilkan "dari N di RF; sisa X tidak diajukan / tidak dibeli".
+- **Efek:** `qty_fulfilled` item RF bertambah, status item jadi Ordered/Completed. Status PR selalu *Submitted* (PR tidak punya approval).
+- **Hapus PR:** logistik/superadmin/`request_forms.delete_pr`. Qty terpenuhi dikembalikan. **Ditolak bila RF masih punya PO yang belum Cancelled** (tombol Del tidak tampil); cancel PO-nya dulu.
 - RF baru muncul di dashboard Procurement ("PO Request") setelah punya PR.
+- RF lama yang terlanjur punya lebih dari satu PR tidak diubah; batas qty PO-nya memakai total semua PR.
 
 ### 5.3 Purchase Order (PO)
 **Halaman**
@@ -263,7 +267,9 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 **Membuat PO**
 - Oleh procurement, superadmin, atau `purchase_orders.create`.
-- Hanya item RF yang belum ada di PO aktif (non-Cancelled) yang bisa dipilih.
+- **PO dibuat dari PR:** RF tanpa PR tidak punya tombol Create PO, tidak muncul sebagai "RF Siap Diproses PO" di lonceng procurement, dan membuka form PO-nya dikembalikan dengan pesan "Buat PR dulu…".
+- Hanya item RF yang **ada di PR** dan belum ada di PO aktif (non-Cancelled) yang bisa dipilih.
+- **Qty PO:** terisi otomatis qty PR (kolom "Qty PR") dan **maksimal qty PR**; lebih kecil boleh. Di atas qty PR → isian merah dan tombol simpan mati; server menolak ("Qty PO … melebihi qty PR (maksimal …)", atau "… belum ada di PR" untuk baris yang tidak ada di PR). Edit PO memakai batas yang sama; baris PO lama yang tidak punya PR tidak dibatasi.
 - Field: supplier (wajib; alamat, rekening, transfer to, payment terms terisi otomatis), gudang tujuan, contact person, tanggal (wajib), ETA, metode bayar (Bank Transfer/Cash/COD), payment terms, invoice to / attention to (default nama legal PT perusahaan tempat PO dibuat, dan "Finance <nama PT>"), tanda tangan (user role CEO), deskripsi, lampiran.
 - Item: qty, harga satuan, pajak (nominal per baris), remark. Baris qty 0 diabaikan.
 - Total: `total_po_amount` = Σ qty × harga; `tax` = Σ pajak; `total_po_amount_with_tax` = jumlah keduanya.
@@ -927,7 +933,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-09: **503 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-09: **507 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -948,6 +954,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-09 | 1.31 | **PR dan PO:** satu RF hanya satu PR (PR kedua ditolak; tombol Create PR hilang). Qty PR maksimal qty RF (isian merah + tombol mati, server menolak); bila kurang, sisanya tidak diajukan/tidak dibeli dan ditandai di modal PR dan detail PR. PR tidak bisa dihapus selama ada PO aktif. PO hanya bisa dibuat dari RF yang punya PR, hanya untuk baris di PR, qty awal = qty PR dan maksimal qty PR (create dan edit; baris PO lama tanpa PR tidak dibatasi). Sebelumnya qty PR/PO tidak dibatasi dan form PO hanya membaca PR pertama. |
 | 2026-12-09 | 1.30 | **RF:** tombol **Edit** per baris item di halaman Buat/Ubah RF (sebelumnya hanya hapus, jadi RF yang ditolak tidak bisa dikoreksi per baris). Riwayat approval: putaran yang ditolak berhenti di langkah yang menolak, langkah sesudahnya tidak ditampilkan (semua dokumen dengan riwayat putaran). Notifikasi approval RF: membuka RF menandai dibaca notifikasinya; approve/reject menandai dibaca notifikasi pelaku dan "menunggu persetujuan" RF itu; daftar tugas "RF menunggu approval" superadmin kini hanya RF yang menunggu dia. |
 | 2026-12-09 | 1.29 | **Hak akses halaman dicek di server** (§9.2): halaman yang sebelumnya terbuka untuk siapa pun yang login kini 403 tanpa haknya — daftar/detail/form/catatan RF, detail PR & item, daftar/detail/cetak/submit PO, Procurement Dashboard, detail/cetak GR, daftar/detail/buat Payment Advice dan termin, Stok, nomor WID berikutnya, daftar WID per project, Absensi/Payroll. Pembuat, owner, approver dan verifikator dokumen tetap bisa membuka dokumennya walau tanpa `.view`. Celah "halaman tanpa cek permission" di Lampiran dihapus. |
 | 2026-12-09 | 1.28 | **Master Area & Work Type** (§10.3, tabel master `budget_lookups`, superadmin): Area dan Work Type di Annual Budget Plan dipilih dari dropdown (sebelumnya teks bebas); isi awal Work Type CME/FO/ITC + nilai yang sudah dipakai tiap perusahaan; nilai terpakai hanya bisa dinonaktifkan. **Form WID** (§7.4): placeholder nama = area (Sumatra, Jabodetabek); jatah habis → info + Save mati; nominal di atas sisa jatah → pesan dan Save mati, tidak lagi dipotong otomatis ke sisa jatah; saat edit alokasi WID itu sendiri ikut dihitung. |

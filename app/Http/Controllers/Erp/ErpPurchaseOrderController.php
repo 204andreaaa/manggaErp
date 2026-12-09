@@ -60,17 +60,21 @@ class ErpPurchaseOrderController extends Controller
             'Hanya divisi Procurement atau Super Admin yang dapat membuat Purchase Order (PO).'
         );
 
-        // Cek dulu apakah ada item yang belum di-PO (PO yang sudah Cancelled tidak dihitung)
+        // A PO is made from the RF's PR: only lines on the PR, not yet on an active PO.
+        if (! $requestForm->purchaseRequests()->exists()) {
+            return redirect()->back()->with('error', 'Buat PR dulu: PO hanya bisa dibuat dari Request Form yang sudah punya PR.');
+        }
         $activePoItem = function ($q) {
             $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled'));
         };
-        $outstandingItemsCount = $requestForm->items()->whereDoesntHave('purchaseOrderItems', $activePoItem)->count();
+        $onPr = fn ($q) => $q->whereHas('purchaseRequest');
+        $outstandingItemsCount = $requestForm->items()->whereHas('purchaseRequestItems', $onPr)->whereDoesntHave('purchaseOrderItems', $activePoItem)->count();
         if ($outstandingItemsCount === 0) {
             return redirect()->back()->with('error', 'Semua barang di Request Form ini sudah dibuatkan PO.');
         }
 
-        $requestForm->load(['items' => function($query) use ($activePoItem) {
-            $query->whereDoesntHave('purchaseOrderItems', $activePoItem)->with('erpProduct.uom');
+        $requestForm->load(['items' => function($query) use ($activePoItem, $onPr) {
+            $query->whereHas('purchaseRequestItems', $onPr)->whereDoesntHave('purchaseOrderItems', $activePoItem)->with('erpProduct.uom');
         }, 'purchaseRequests.items']);
         
         $suppliers = ErpSupplier::with(['paymentTerm', 'contacts'])->get();
@@ -164,6 +168,7 @@ class ErpPurchaseOrderController extends Controller
         if ($alreadyOrdered) {
             return redirect()->back()->with('error', 'Sebagian barang sudah dibuatkan PO lain yang masih aktif. Silakan muat ulang halaman dan pilih barang yang belum di-PO.')->withInput();
         }
+        $this->checkQtyAgainstPr($data['items'], true);
 
         DB::beginTransaction();
         try {
@@ -357,6 +362,7 @@ class ErpPurchaseOrderController extends Controller
         if ($foreign || $onAnotherPo) {
             return redirect()->back()->with('error', 'Sebagian barang bukan dari RF PO ini atau sudah ada di PO lain yang masih aktif.')->withInput();
         }
+        $this->checkQtyAgainstPr($data['items'], false);
         $previousIds = $purchaseOrder->items()->pluck('request_form_item_id')->map(fn ($id) => (int) $id);
 
         DB::beginTransaction();
@@ -1083,6 +1089,35 @@ class ErpPurchaseOrderController extends Controller
         } catch (\Exception $e) {
             \Illuminate\Support\Facades\DB::rollBack();
             return redirect()->back()->with('error', 'Gagal meng-unlock PO: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * A PO line orders at most what the PR asked for. On create every ordered line must be on
+     * the PR; on edit a line with no PR (a PO made before PRs were required) is left as it is.
+     */
+    private function checkQtyAgainstPr(array $items, bool $requirePr): void
+    {
+        $rfItems = \App\Models\Erp\RequestFormItem::whereIn('id', collect($items)->pluck('request_form_item_id'))->get()->keyBy('id');
+        $errors = [];
+        foreach ($items as $i => $item) {
+            if ((float) $item['qty'] <= 0) {
+                continue;
+            }
+            $rfItem = $rfItems[$item['request_form_item_id']] ?? null;
+            $prQty = $rfItem ? $rfItem->prQty() : 0.0;
+            if ($prQty <= 0) {
+                if ($requirePr) {
+                    $errors["items.$i.qty"] = ($rfItem?->product_name ?? 'Barang').' belum ada di PR, jadi belum bisa di-PO.';
+                }
+                continue;
+            }
+            if ((float) $item['qty'] > $prQty + 0.00001) {
+                $errors["items.$i.qty"] = 'Qty PO '.($rfItem->product_name ?? '').' melebihi qty PR (maksimal '.rtrim(rtrim(number_format($prQty, 2, '.', ''), '0'), '.').').';
+            }
+        }
+        if ($errors) {
+            throw \Illuminate\Validation\ValidationException::withMessages($errors);
         }
     }
 

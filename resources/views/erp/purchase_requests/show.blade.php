@@ -202,7 +202,13 @@
                   <td class="fw-bold text-dark">{{ $rfItem?->product_name ?: '-' }}</td>
                   <td>{{ $rfItem?->erpProduct?->brand?->name ?: '-' }}</td>
                   <td>{{ $rfItem?->erpProduct?->productModel?->name ?: '-' }}</td>
-                  <td class="text-end fw-bold text-primary">{{ number_format((float)$prItem->pr_requested_qty, 2, ',', '.') }}</td>
+                  <td class="text-end fw-bold text-primary">
+                    {{ number_format((float)$prItem->pr_requested_qty, 2, ',', '.') }}
+                    @php $rfQty = (float) ($rfItem?->qty ?? 0); $left = $rfQty - (float) $prItem->pr_requested_qty; @endphp
+                    @if($rfItem && $left > 0.00001)
+                      <div class="small fw-normal text-warning">dari {{ number_format($rfQty, 2, ',', '.') }} di RF; sisa {{ number_format($left, 2, ',', '.') }} tidak diajukan / tidak dibeli</div>
+                    @endif
+                  </td>
                   <td class="text-end">IDR {{ number_format($unitCost, 0, ',', '.') }}</td>
                   <td class="text-end fw-bold text-success">IDR {{ number_format($total, 0, ',', '.') }}</td>
                   <td><span class="badge bg-label-info">{{ $purchaseRequest->status }}</span></td>

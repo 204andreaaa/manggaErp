@@ -134,6 +134,8 @@ abstract class PurchaseOrderTestCase extends ErpTestCase
                 'status' => 'Requested',
             ]);
         }
+        // a PO is made from the RF's PR
+        $this->addPr($rf);
 
         return $rf->fresh('items');
     }
