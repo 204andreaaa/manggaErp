@@ -55,7 +55,7 @@ Sebelumnya proses ini mengikuti pola Salesforce. Mangga ERP menggantikannya deng
 - Absensi, cuti dan payroll (halaman "coming soon").
 - Rental mobil GA (hanya pesan "dalam pengembangan").
 - Akuntansi/jurnal umum.
-- Retur barang, penyesuaian stok manual.
+- Penyesuaian stok manual (stock opname) dan transfer antar gudang.
 
 ---
 
@@ -1070,7 +1070,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Pengingat STNK/pajak/sewa baru berupa tanda di halaman, belum notifikasi.
 
 **Jenis biaya dan budget (dikerjakan bertahap, disepakati 2026-12-02)**
-- Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Rekap pohon sudah ada (§7.10). Belum: approval otomatis ke KAM customer (dokumen dan level mana masih dibahas). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
+- Skema Finance (2026-12-06): Budget Parent tahunan, jatah customer, Sub Project per customer sudah dibuat (v1.18). Rekap pohon sudah ada (§7.10). Approval ke KAM customer sudah ada sebagai langkah "KAM Customer" di Approval Config (§8.1, v1.21). Budget Parent lama belum punya Tahun dan Sub Project lama belum punya customer (data tes, ikut dibersihkan).
 - Item RF bisa bermata uang USD/SGD, tapi PO tidak punya kolom mata uang (ditampilkan IDR) dan nilainya langsung dibandingkan dengan Budget Plan Detail (IDR), tanpa kurs; total RF menjumlah nilai asli semua item apa pun mata uangnya, dan nilai item disimpan bulat (sen hilang). Keputusan 2026-12-07: **sementara semua transaksi IDR**. Usulan bila valas dibutuhkan (mis. tagihan AI dalam USD): satu mata uang + kurs per dokumen (RF, PO, PA, Invoice, Kasbon, Expense Declaration), simpan nilai asli dan nilai IDR, budget/laporan memakai nilai IDR. Menunggu jawaban Finance: sumber kurs, kurs mana yang memotong budget (RF/PO/bayar), dan alur tagihan langganan (RF–PO–PA atau Kasbon/Expense).
 - Data transaksi di lokal dan server masih data testing; dibersihkan dengan `erp:reset-test-data` (§13.3) sebelum testing bersama.
 
@@ -1083,7 +1083,7 @@ Celah dari versi 1.0 yang sudah diputuskan atau diperbaiki di versi 1.1 sudah di
 - Field RF `rf_type`, pilihan status superadmin dan tab Approval di form RF dikirim tapi diabaikan.
 - Nomor Payment Advice otomatis memakai angka acak.
 - Tabel `erp_budget_ledgers` tidak dipakai.
-- Belum ada stock opname / penyesuaian stok manual (GR Received dan Barang Keluar Issued tidak bisa dihapus) — tahap berikutnya. Belum ada retur barang ke supplier dan transfer antar gudang (ditunda).
+- Belum ada stock opname / penyesuaian stok manual (GR Received dan Barang Keluar Issued tidak bisa dihapus) — tahap berikutnya. Retur ke supplier sudah ada (§5.5.2); transfer antar gudang belum (ditunda).
 
 **Operasional**
 - Upload invoice/bukti bayar ada di folder publik; perlu dipindah ke penyimpanan privat.
