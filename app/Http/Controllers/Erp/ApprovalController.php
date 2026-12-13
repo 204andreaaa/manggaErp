@@ -29,7 +29,10 @@ class ApprovalController extends Controller
             // approval round from level 1. Earlier rounds are kept as history.
             $latestRound = $requestForm->latestApprovalRound();
 
-            if ($latestRound > 0 && $requestForm->status !== 'Rejected') {
+            // An RF reopened by unlock (Draft with an open revision) is submitted again the same way.
+            $revision = $requestForm->openRevision();
+            $resubmittable = $requestForm->status === 'Rejected' || ($requestForm->status === 'Draft' && $revision);
+            if ($latestRound > 0 && ! $resubmittable) {
                 DB::rollBack();
                 return redirect()->back()->with('error', 'Request Form is already submitted for approval.');
             }
@@ -75,6 +78,7 @@ class ApprovalController extends Controller
             }
 
             $requestForm->update(['status' => 'Submitted']);
+            $this->recordRevision($requestForm, $revision);
 
             DB::commit();
 
@@ -171,6 +175,11 @@ class ApprovalController extends Controller
                     $notifyBody = "RF {$requestForm->rf_no} menunggu persetujuan Anda.";
                 } else {
                     $requestForm->update(['status' => 'Approved']);
+                    // the reopened RF is approved again: its revision is closed (a PR for what it added can be made now)
+                    if ($revision = $requestForm->openRevision()) {
+                        $this->recordRevision($requestForm, $revision);
+                        $revision->update(['status' => 'Approved', 'approved_at' => now()]);
+                    }
                     $notifyUserId = $requestForm->created_by_id;
                     $notifyTitle = 'Request Form Disetujui';
                     $notifyBody = "RF {$requestForm->rf_no} telah disetujui sepenuhnya.";
@@ -284,6 +293,16 @@ class ApprovalController extends Controller
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menolak Request Form: ' . $e->getMessage());
         }
+    }
+
+    /** What the reopened RF looks like now, compared with the RF when it was unlocked. */
+    private function recordRevision(RequestForm $requestForm, ?\App\Models\Erp\RequestFormRevision $revision): void
+    {
+        if (! $revision) {
+            return;
+        }
+        $after = \App\Models\Erp\RequestFormRevision::snapshot($requestForm);
+        $revision->update(['after' => $after, 'changes' => \App\Models\Erp\RequestFormRevision::diff($revision->before ?? [], $after)]);
     }
 
     /**

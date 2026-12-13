@@ -33,15 +33,20 @@ class PurchaseRequestController extends Controller
 
         // One PR per RF, so the PO has a single source. Lines left out, or ordered for less
         // than the RF asked, are not bought: the rest is simply not requested.
-        if ($requestForm->purchaseRequests()->exists()) {
+        // A second PR only covers what an approved RF revision added (see RequestForm::needsPr).
+        if ($requestForm->status !== 'Approved') {
+            return redirect()->back()->with('error', 'PR hanya bisa dibuat dari Request Form yang sudah Approved.');
+        }
+        if (! $requestForm->needsPr()) {
             return redirect()->back()->with('error', 'Request Form ini sudah punya PR. Satu RF hanya boleh satu PR; hapus PR yang ada dulu jika perlu diganti.');
         }
-        $rfItems = $requestForm->items()->get(['id', 'qty', 'product_name'])->keyBy('id');
+        $rfItems = $requestForm->items()->get()->keyBy('id');
         $over = [];
         foreach ($data['items'] as $item) {
             $rfItem = $rfItems[$item['request_form_item_id']];
-            if ((float) $item['pr_requested_qty'] > (float) $rfItem->qty + 0.00001) {
-                $over[] = $rfItem->product_name.' (maksimal '.rtrim(rtrim(number_format((float) $rfItem->qty, 2, '.', ''), '0'), '.').')';
+            $open = max(0, (float) $rfItem->qty - $rfItem->prQty());
+            if ((float) $item['pr_requested_qty'] > $open + 0.00001) {
+                $over[] = $rfItem->product_name.' (maksimal '.rtrim(rtrim(number_format($open, 2, '.', ''), '0'), '.').')';
             }
         }
         if ($over) {
@@ -105,6 +110,11 @@ class PurchaseRequestController extends Controller
             403,
             'Hanya divisi Logistik atau Super Admin yang berhak menghapus Purchase Request ini.'
         );
+
+        // A PR cancelled by an RF revision is history (its qty was already given back to the RF).
+        if ($purchaseRequest->status === 'Cancelled') {
+            return redirect()->back()->with('error', 'PR yang sudah dibatalkan disimpan sebagai riwayat dan tidak bisa dihapus.');
+        }
 
         // The PO is made from this PR; it stays while a PO on the RF is still active.
         $activePo = $purchaseRequest->requestForm?->purchaseOrders()->where('status', '!=', 'Cancelled')->pluck('po_no');

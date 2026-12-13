@@ -51,6 +51,16 @@
     </div>
   @endif
 
+  @php $openRevision = $rf->openRevision(); @endphp
+  @if($openRevision)
+    <div class="alert alert-warning shadow-sm mb-4" role="alert" id="rfRevisionNotice">
+      <i class="bx bx-revision me-1"></i><b>Revisi {{ $openRevision->revision_no }}:</b>
+      RF ini dibuka lagi oleh {{ $openRevision->openedBy?->name ?? '-' }} pada {{ $openRevision->created_at?->format('d/m/Y H:i') }}.
+      Alasan: {{ $openRevision->reason }}.
+      Riwayat approval sebelumnya tetap disimpan; setelah diedit, ajukan ulang untuk approval baru dari awal.
+    </div>
+  @endif
+
   {{-- Header & Actions --}}
   <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
@@ -64,12 +74,9 @@
       </a>
 
       @if(auth()->user()->hasRole('superadmin') && !in_array($rf->status, ['Draft', 'Rejected'], true))
-        <form action="{{ route('erp.request-form.unlock', $rf) }}" method="POST" class="d-inline">
-          @csrf
-          <button type="submit" class="btn btn-sm btn-outline-warning" onclick="return confirm('Yakin ingin unlock RF ini? Semua approval akan dihapus dan status kembali ke Draft.')">
-            <i class="bx bx-lock-open-alt me-1"></i>Unlock Record
-          </button>
-        </form>
+        <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#unlockRfModal">
+          <i class="bx bx-lock-open-alt me-1"></i>Unlock Record
+        </button>
       @endif
 
       @php $canManageRf = $rf->isManageableBy(auth()->user()); @endphp
@@ -88,21 +95,22 @@
       @if($rf->status !== 'Approved' && $canManageRf)
         <form action="{{ route('erp.approvals.submit', $rf) }}" method="POST" class="d-inline">
           @csrf
-          <button class="btn btn-sm btn-primary" {{ $rf->approvals->count() > 0 && $rf->status !== 'Rejected' ? 'disabled' : '' }}>
-            <i class="bx bx-paper-plane me-1"></i>{{ $rf->status === 'Rejected' ? 'Ajukan Ulang' : 'Submit for Approval' }}
+          @php $rfOpenRevision = $rf->openRevision(); @endphp
+          <button class="btn btn-sm btn-primary" {{ $rf->approvals->count() > 0 && $rf->status !== 'Rejected' && !($rf->status === 'Draft' && $rfOpenRevision) ? 'disabled' : '' }}>
+            <i class="bx bx-paper-plane me-1"></i>{{ $rf->status === 'Rejected' || ($rf->status === 'Draft' && $rfOpenRevision) ? 'Ajukan Ulang' : 'Submit for Approval' }}
           </button>
         </form>
       @endif
       
       @php
         $authUser = auth()->user();
-        // Satu RF hanya satu PR
-        $canCreatePr = $rf->status === 'Approved' && $authUser->hasPermission('request_forms.create_pr')
-          && $rf->purchaseRequests->isEmpty();
-        // Sama dengan syarat halaman Create PO: ada item di PR yang belum masuk PO aktif (selain Cancelled)
+        // Satu RF hanya satu PR (PR kedua hanya untuk tambahan dari revisi RF yang sudah di-approve)
+        $canCreatePr = $authUser->hasPermission('request_forms.create_pr') && $rf->needsPr();
+        $isExtraPr = $canCreatePr && $rf->activePurchaseRequests()->exists();
+        // Sama dengan syarat halaman Create PO: ada item di PR aktif yang belum masuk PO aktif (selain Cancelled)
         $canCreatePo = $rf->status === 'Approved'
           && $authUser->hasPermission('purchase_orders.create')
-          && $rf->items()->whereHas('purchaseRequestItems', fn ($q) => $q->whereHas('purchaseRequest'))
+          && $rf->items()->whereHas('purchaseRequestItems', fn ($q) => $q->whereHas('purchaseRequest', fn ($pr) => $pr->active()))
                ->whereDoesntHave('purchaseOrderItems', fn ($q) => $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled')))->exists();
         // PR tidak bisa dihapus selama ada PO aktif
         $hasActivePo = $rf->purchaseOrders()->where('status', '!=', 'Cancelled')->exists();
@@ -606,6 +614,66 @@
             </div>
           </div>
 
+          @php $rfRevisions = $rf->revisions()->with('openedBy')->get(); @endphp
+          @if($rfRevisions->isNotEmpty())
+            <div class="col-12 mt-4 pt-2" id="rfRevisionHistory">
+              <div class="d-flex align-items-center gap-2 mb-3">
+                <div class="bg-warning bg-opacity-10 rounded p-1"><i class="bx bx-revision text-warning fs-5"></i></div>
+                <h6 class="fw-bold mb-0 text-warning">Riwayat Revisi RF</h6>
+              </div>
+              @php $rfMoney = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.'); $rfFieldLabels = ['qty' => 'Qty', 'unit_cost' => 'Harga', 'status' => 'Status', 'name' => 'Nama']; @endphp
+              <div class="table-responsive border rounded-3 overflow-hidden shadow-sm">
+                <table class="table table-sm align-middle mb-0">
+                  <thead class="table-light">
+                    <tr class="small text-uppercase text-muted"><th>Rev</th><th>Dibuka</th><th>Oleh</th><th>Alasan</th><th class="text-end">Total sebelum</th><th class="text-end">Total sesudah</th><th>Perubahan</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    @foreach($rfRevisions->sortByDesc('revision_no') as $rev)
+                      @php $chg = $rev->changes ?? []; @endphp
+                      <tr>
+                        <td class="fw-bold">Rev {{ $rev->revision_no }}</td>
+                        <td class="small">{{ $rev->created_at?->format('d/m/Y H:i') }}<div class="text-muted">dari {{ $rev->status_before }}</div></td>
+                        <td class="small">{{ $rev->openedBy?->name ?? '-' }}</td>
+                        <td class="small">{{ $rev->reason }}</td>
+                        <td class="text-end small">{{ $rfMoney($rev->before['total'] ?? 0) }}</td>
+                        <td class="text-end small fw-semibold">{{ $rev->after ? $rfMoney($rev->after['total'] ?? 0) : '-' }}</td>
+                        <td class="small">
+                          @foreach(($chg['added'] ?? []) as $c)
+                            <div class="text-success">+ {{ $c['name'] }} (qty {{ $c['qty'] + 0 }}, {{ $rfMoney($c['unit_cost']) }})</div>
+                          @endforeach
+                          @foreach(($chg['removed'] ?? []) as $c)
+                            <div class="text-danger">&minus; {{ $c['name'] }} (qty {{ $c['qty'] + 0 }})</div>
+                          @endforeach
+                          @foreach(($chg['changed'] ?? []) as $c)
+                            <div>{{ $c['name'] }}:
+                              @foreach($c['fields'] as $field => $v)
+                                {{ $rfFieldLabels[$field] ?? $field }} {{ is_numeric($v['before']) && $field === 'unit_cost' ? $rfMoney($v['before']) : (is_numeric($v['before']) ? $v['before'] + 0 : $v['before']) }}
+                                &rarr; {{ is_numeric($v['after']) && $field === 'unit_cost' ? $rfMoney($v['after']) : (is_numeric($v['after']) ? $v['after'] + 0 : $v['after']) }}@if(!$loop->last), @endif
+                              @endforeach
+                            </div>
+                          @endforeach
+                          @if(!$rev->after)
+                            <span class="text-muted">belum diajukan ulang</span>
+                          @elseif(empty($chg['added']) && empty($chg['removed']) && empty($chg['changed']))
+                            <span class="text-muted">tidak ada perubahan barang</span>
+                          @endif
+                        </td>
+                        <td>
+                          @if($rev->status === 'Approved')
+                            <span class="badge bg-label-success">Approved</span>
+                            <div class="small text-muted">{{ $rev->approved_at?->format('d/m/Y H:i') }}</div>
+                          @else
+                            <span class="badge bg-label-warning">Dalam revisi</span>
+                          @endif
+                        </td>
+                      </tr>
+                    @endforeach
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          @endif
+
           {{-- 2. Purchase Requests (PR) Status (Bawah) --}}
           <div class="col-12 mt-4 pt-2">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -645,7 +713,9 @@
                     <tr>
                       @if($canDeletePr)
                         <td>
-                          @if($hasActivePo)
+                          @if($pr->status === 'Cancelled')
+                            <span class="text-muted small" title="PR dibatalkan, disimpan sebagai riwayat">-</span>
+                          @elseif($hasActivePo)
                             <span class="text-muted small" title="Sudah ada PO aktif; cancel PO-nya dulu untuk menghapus PR">-</span>
                           @else
                           <form action="{{ route('erp.purchase-requests.destroy', $pr) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus PR ini?')">
@@ -660,7 +730,14 @@
                       </td>
                       <td>{{ $pr->requestor }}</td>
                       <td>{{ $pr->pr_date?->format('Y-m-d') }}</td>
-                      <td><span class="badge bg-label-success">{{ $pr->status }}</span></td>
+                      <td>
+                        @if($pr->status === 'Cancelled')
+                          <span class="badge bg-label-secondary">Cancelled</span>
+                          <div class="small text-muted">{{ $pr->cancel_reason }}{{ $pr->cancelled_at ? ' · '.$pr->cancelled_at->format('d/m/Y H:i') : '' }}</div>
+                        @else
+                          <span class="badge bg-label-success">{{ $pr->status }}</span>
+                        @endif
+                      </td>
                     </tr>
                   @empty
                     <tr><td colspan="{{ $canDeletePr ? 5 : 4 }}" class="text-center text-muted py-4">Belum ada Purchase Request (PR) yang dibuat.</td></tr>
@@ -856,8 +933,13 @@
             </div>
             <div class="alert alert-warning small py-2 mb-2">
               <i class="bx bx-info-circle me-1"></i>
-              Satu RF hanya bisa dibuat <b>satu PR</b>. Qty PR maksimal sama dengan qty RF. Barang yang tidak dicentang,
-              atau sisa qty jika qty PR lebih kecil dari qty RF, <b>tidak diajukan dan tidak akan dibeli</b>.
+              @if($isExtraPr)
+                <b>PR tambahan dari revisi RF.</b> Isinya hanya qty RF yang belum masuk PR aktif. Barang yang sudah ada di PO
+                dan qty-nya naik: tambahkan lewat <b>Revisi PO</b> PO tersebut; barang baru dibuatkan PO baru dari PR ini.
+              @else
+                Satu RF hanya bisa dibuat <b>satu PR</b>. Qty PR maksimal sama dengan qty RF. Barang yang tidak dicentang,
+                atau sisa qty jika qty PR lebih kecil dari qty RF, <b>tidak diajukan dan tidak akan dibeli</b>.
+              @endif
             </div>
 
             <div class="table-responsive border rounded-3 overflow-hidden shadow-sm">
@@ -876,9 +958,13 @@
                 <tbody>
                   @foreach($rf->items as $index => $item)
                     @php
+                      // qty that is not on a PR in force yet (all of it for the first PR)
+                      $openQty = max(0, (float) $item->qty - $item->prQty());
                       $remainingQty = max(0, (float) $item->qty - (float) $item->qty_fulfilled);
-                      $isSelected = $remainingQty > 0 || $rf->items->count() === 1;
+                      $isSelected = $isExtraPr ? $openQty > 0 : ($remainingQty > 0 || $rf->items->count() === 1);
+                      $maxQty = $isExtraPr ? $openQty : (float) $item->qty;
                     @endphp
+                    @continue($isExtraPr && $openQty <= 0)
                     <tr>
                       <td class="text-center">
                         <input type="checkbox" class="form-check-input pr-item-toggle" @checked($isSelected)>
@@ -895,8 +981,8 @@
                         <input type="hidden" name="items[{{ $index }}][request_form_item_id]" value="{{ $item->id }}" {{ $isSelected ? '' : 'disabled' }}>
                         <input type="hidden" name="items[{{ $index }}][required_qty]" value="{{ $item->qty }}" {{ $isSelected ? '' : 'disabled' }}>
                         <input type="number" step="0.01" min="0.01" 
-                          max="{{ (float) $item->qty }}" data-rf-qty="{{ (float) $item->qty }}" name="items[{{ $index }}][pr_requested_qty]" 
-                          value="{{ number_format($remainingQty > 0 ? $remainingQty : $item->qty, 2, '.', '') }}" 
+                          max="{{ $maxQty }}" data-rf-qty="{{ $maxQty }}" name="items[{{ $index }}][pr_requested_qty]"
+                          value="{{ number_format($isExtraPr ? $openQty : ($remainingQty > 0 ? $remainingQty : $item->qty), 2, '.', '') }}"
                           class="form-control form-control-sm text-end fw-bold text-primary pr-qty-input" 
                           {{ $isSelected ? '' : 'disabled' }}>
                         <div class="small text-end mt-1 pr-qty-note"></div>
@@ -919,6 +1005,54 @@
     </div>
   </div>
 </div>
+@endif
+
+{{-- Modal Unlock RF (Revisi) --}}
+@if(auth()->user()->hasRole('superadmin') && !in_array($rf->status, ['Draft', 'Rejected'], true))
+  @php
+    $unlockPos = $rf->purchaseOrders()->where('status', '!=', 'Cancelled')->get();
+    $unlockBusy = $unlockPos->filter(fn ($po) => \App\Services\PurchaseOrderPayments::hasActivity($po));
+    $unlockPrs = $rf->activePurchaseRequests()->pluck('pr_no');
+  @endphp
+  <div class="modal fade" id="unlockRfModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <form action="{{ route('erp.request-form.unlock', $rf) }}" method="POST">
+          @csrf
+          <div class="modal-header bg-warning bg-opacity-10">
+            <h5 class="modal-title fw-bold mb-0"><i class="bx bx-lock-open-alt me-2"></i>Unlock RF untuk Revisi</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            @if($unlockBusy->isNotEmpty())
+              <div class="alert alert-danger small mb-0">
+                RF tidak bisa di-unlock: PO {{ $unlockBusy->pluck('po_no')->join(', ') }} sudah ada penerimaan barang (GR) atau pembayaran.
+                Ubah lewat <b>Revisi PO</b> atau <b>Retur ke Supplier</b>.
+              </div>
+            @else
+              <ul class="small mb-3 ps-3">
+                <li>Status RF kembali ke <b>Draft</b> sebagai <b>Revisi {{ (int) $rf->revisions()->max('revision_no') + 1 }}</b>. Riwayat approval yang lama <b>tetap disimpan</b>; ajukan ulang memulai approval baru dari level 1.</li>
+                @if($unlockPos->isEmpty() && $unlockPrs->isNotEmpty())
+                  <li>PR {{ $unlockPrs->join(', ') }} akan <b>dibatalkan</b> (tetap tercatat). PR baru dibuat setelah RF disetujui lagi.</li>
+                @elseif($unlockPos->isNotEmpty())
+                  <li>PO {{ $unlockPos->pluck('po_no')->join(', ') }} tetap berjalan. Barang yang sudah di-PO tidak bisa dihapus dan qty-nya tidak bisa di bawah qty PO.
+                    Barang baru / tambahan qty dibuatkan PR tambahan setelah RF disetujui lagi.</li>
+                @endif
+              </ul>
+              <label class="form-label fw-semibold">Alasan unlock <span class="text-danger">*</span></label>
+              <textarea name="reason" class="form-control" rows="3" required maxlength="1000" placeholder="Misal: qty kurang, tambah barang, harga berubah"></textarea>
+            @endif
+          </div>
+          <div class="modal-footer bg-light">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+            @if($unlockBusy->isEmpty())
+              <button type="submit" class="btn btn-warning btn-sm"><i class="bx bx-lock-open-alt me-1"></i>Unlock</button>
+            @endif
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 @endif
 
 {{-- Modal Delete RF Superadmin --}}

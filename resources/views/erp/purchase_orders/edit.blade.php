@@ -755,4 +755,5 @@
     </div>
   </div>
 </div>
+@include('erp.purchase_orders._tab_validation', ['formId' => 'poEditForm'])
 @endsection

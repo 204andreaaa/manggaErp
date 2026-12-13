@@ -26,7 +26,7 @@ class ResetTestDataCommand extends Command
     /** Per company (tenant database): transactions, the budget tree, customers and vehicles. */
     public const TENANT_TABLES = [
         // procurement
-        'request_forms', 'request_form_items', 'erp_notes_attachments',
+        'request_forms', 'request_form_items', 'request_form_revisions', 'erp_notes_attachments',
         'erp_purchase_requests', 'erp_purchase_request_items',
         'erp_purchase_orders', 'erp_purchase_order_items', 'erp_purchase_order_revisions',
         'erp_goods_receipts', 'erp_goods_receipt_items', 'erp_stocks',

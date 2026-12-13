@@ -24,11 +24,11 @@ class RequestFormLifecycleTest extends ErpTestCase
         $this->reject($approver, $this->approvalAt($rf, 1), 'fix qty')->assertSessionHas('success');
 
         $this->actingInProject($superadmin)->from(route('erp.request-form.show', $rf))
-            ->post(route('erp.request-form.unlock', $rf))
+            ->post(route('erp.request-form.unlock', $rf), ['reason' => 'perbaiki qty'])
             ->assertSessionHas('success');
 
         $this->assertSame('Draft', $rf->fresh()->status);
-        $this->assertSame(0, $rf->approvals()->count());
+        $this->assertSame(1, $rf->approvals()->where('status', 'Rejected')->count(), 'the rejected round stays as history');
 
         // Back in Draft: editable and submittable again with a fresh chain.
         $this->actingInProject($requester)

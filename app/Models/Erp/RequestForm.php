@@ -71,6 +71,43 @@ class RequestForm extends Model
         return $this->hasMany(PurchaseRequest::class);
     }
 
+    /** PRs still in force (a PR cancelled by an RF revision is history only). */
+    public function activePurchaseRequests()
+    {
+        return $this->purchaseRequests()->active();
+    }
+
+    public function revisions()
+    {
+        return $this->hasMany(RequestFormRevision::class)->orderBy('revision_no');
+    }
+
+    /** The revision opened by the last unlock, until the RF is approved again. */
+    public function openRevision(): ?RequestFormRevision
+    {
+        return $this->hasMany(RequestFormRevision::class)->where('status', 'Open')->latest('id')->first();
+    }
+
+    /**
+     * One RF has one PR. A second PR is only made for what a revision added after that PR:
+     * the RF was approved again after the last PR in force and some qty is not on a PR yet.
+     */
+    public function needsPr(): bool
+    {
+        if ($this->status !== 'Approved') {
+            return false;
+        }
+        $lastPr = $this->activePurchaseRequests()->latest('id')->first();
+        if (! $lastPr) {
+            return true;
+        }
+        $revisedAfter = $this->hasMany(RequestFormRevision::class)->where('status', 'Approved')
+            ->where('approved_at', '>=', $lastPr->created_at)->exists();
+
+        return $revisedAfter && $this->items()->where('status', '!=', 'Cancelled')->get()
+            ->contains(fn (RequestFormItem $i) => (float) $i->qty - $i->prQty() > 0.00001);
+    }
+
     public function purchaseOrders()
     {
         return $this->hasMany(ErpPurchaseOrder::class, 'request_form_id');

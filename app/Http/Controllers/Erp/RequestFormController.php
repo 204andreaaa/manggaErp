@@ -65,7 +65,8 @@ class RequestFormController extends Controller
             ->get()
             ->map(function (RequestForm $rf, int $i) use ($start) {
                 // Auto-sync status for legacy submitted RFs
-                if ($rf->status === 'Draft' && $rf->currentApprovals()->count() > 0) {
+                // (not an RF reopened by unlock: it is Draft on purpose and keeps its old rounds)
+                if ($rf->status === 'Draft' && $rf->currentApprovals()->count() > 0 && ! $rf->openRevision()) {
                     $allApproved = $rf->currentApprovals()->where('status', '!=', 'Approved')->count() === 0;
                     $rf->status = $allApproved ? 'Approved' : 'Submitted';
                     $rf->update(['status' => $rf->status]);
@@ -397,6 +398,7 @@ class RequestFormController extends Controller
         ] + self::VEHICLE_MESSAGES);
         $this->assertVehicleLines($data['items'] ?? []);
         $this->assertBudgetLines($data);
+        $this->assertLinesKeepPurchases($requestForm, $data['items'] ?? []);
 
         $department = $this->resolveDepartment($request, $data['record_type'], $requestForm);
 
@@ -510,7 +512,7 @@ class RequestFormController extends Controller
             ->update(['is_read' => true, 'read_at' => now()]);
 
         // Auto-fix status for RF records submitted prior to status bug fix
-        if ($requestForm->status === 'Draft' && $requestForm->currentApprovals()->count() > 0) {
+        if ($requestForm->status === 'Draft' && $requestForm->currentApprovals()->count() > 0 && ! $requestForm->openRevision()) {
             $allApproved = $requestForm->currentApprovals()->where('status', '!=', 'Approved')->count() === 0;
             $newStatus = $allApproved ? 'Approved' : 'Submitted';
             $requestForm->update(['status' => $newStatus]);
@@ -531,7 +533,13 @@ class RequestFormController extends Controller
         ]);
     }
 
-    public function unlock(RequestForm $requestForm)
+    /**
+     * Reopen an RF for changes. The approval history stays (the next submit is a new round
+     * from level 1) and the unlock is logged as a revision. A PR with no PO yet is cancelled
+     * (kept as history; a new PR is made after the RF is approved again). A PO that already
+     * has goods receipt or payment blocks the unlock: change it through a PO revision / retur.
+     */
+    public function unlock(Request $request, RequestForm $requestForm)
     {
         abort_unless(auth()->user()->hasRole('superadmin'), 403, 'Hanya Superadmin yang dapat melakukan unlock.');
 
@@ -539,17 +547,94 @@ class RequestFormController extends Controller
             return redirect()->back()->with('error', 'Request Form sudah berstatus Draft.');
         }
 
-        DB::transaction(function () use ($requestForm) {
-            // Delete all existing approvals
-            $requestForm->approvals()->delete();
-            
-            // Revert status to Draft
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], [
+            'reason.required' => 'Alasan unlock wajib diisi.',
+        ]);
+
+        $activePos = $requestForm->purchaseOrders()->where('status', '!=', 'Cancelled')->get();
+        $busy = $activePos->filter(fn ($po) => \App\Services\PurchaseOrderPayments::hasActivity($po))->pluck('po_no');
+        if ($busy->isNotEmpty()) {
+            return redirect()->back()->with('error', 'RF tidak bisa di-unlock karena PO '.$busy->join(', ')
+                .' sudah ada penerimaan barang (GR) atau pembayaran. Ubah lewat Revisi PO / Retur ke Supplier.');
+        }
+
+        $cancelledPrs = [];
+        DB::transaction(function () use ($requestForm, $data, $activePos, &$cancelledPrs) {
+            $requestForm = RequestForm::whereKey($requestForm->id)->lockForUpdate()->first();
+            $revisionNo = (int) $requestForm->revisions()->max('revision_no') + 1;
+
+            // steps of the current round that never happened stop here; the rest stays as history
+            $requestForm->currentApprovals()->whereIn('status', ['Pending', 'Waiting'])->update(['status' => 'Cancelled']);
+
+            // no PO yet: the PR no longer matches the RF; cancel it and give its qty back to the RF lines
+            if ($activePos->isEmpty()) {
+                foreach ($requestForm->activePurchaseRequests()->with('items.requestFormItem')->get() as $pr) {
+                    foreach ($pr->items as $prItem) {
+                        if ($rfItem = $prItem->requestFormItem) {
+                            $left = max(0, (float) $rfItem->qty_fulfilled - (float) $prItem->pr_requested_qty);
+                            $rfItem->update(['qty_fulfilled' => $left, 'status' => $left > 0 ? 'Ordered' : 'Requested']);
+                        }
+                    }
+                    $pr->update(['status' => 'Cancelled', 'cancelled_at' => now(),
+                        'cancel_reason' => "RF di-unlock untuk Revisi {$revisionNo}"]);
+                    $cancelledPrs[] = $pr->pr_no;
+                }
+            }
+
+            $requestForm->revisions()->create([
+                'revision_no' => $revisionNo,
+                'status' => 'Open',
+                'reason' => $data['reason'],
+                'opened_by_id' => auth()->id(),
+                'status_before' => $requestForm->status,
+                'before' => \App\Models\Erp\RequestFormRevision::snapshot($requestForm),
+            ]);
+
             $requestForm->update(['status' => 'Draft']);
         });
 
-        NotificationHelper::pushLive('request_form', $requestForm->id, $requestForm->status);
+        NotificationHelper::pushLive('request_form', $requestForm->id, 'Draft');
 
-        return redirect()->back()->with('success', 'Request Form berhasil di-unlock. Approval telah direset dan status kembali menjadi Draft.');
+        $message = 'Request Form di-unlock (Revisi). Riwayat approval tetap disimpan; submit ulang memulai approval baru dari awal.';
+        if ($cancelledPrs) {
+            $message .= ' PR '.implode(', ', $cancelledPrs).' dibatalkan; buat PR baru setelah RF disetujui lagi.';
+        } elseif ($activePos->isNotEmpty()) {
+            $message .= ' PO '.$activePos->pluck('po_no')->join(', ').' tetap berjalan: barang yang sudah di-PO tidak bisa dihapus dan qty-nya tidak bisa di bawah qty PO.';
+        }
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
+     * A line already on a PR or PO cannot be removed (the database would delete those PR / PO
+     * lines with it); set its status to Cancelled instead. While a PO is active the RF qty may
+     * not drop below what that PO orders: revise the PO first.
+     */
+    private function assertLinesKeepPurchases(RequestForm $requestForm, array $items): void
+    {
+        $kept = collect($items)->keyBy(fn ($item) => (int) ($item['id'] ?? 0));
+        $errors = [];
+        // a PR that was deleted no longer counts; a cancelled one is history and does
+        $lines = $requestForm->items()->withCount([
+            'purchaseRequestItems' => fn ($q) => $q->whereHas('purchaseRequest'),
+            'purchaseOrderItems',
+        ])->get();
+        foreach ($lines as $line) {
+            if (! $kept->has($line->id)) {
+                if ($line->purchase_request_items_count > 0 || $line->purchase_order_items_count > 0) {
+                    $errors[] = "{$line->product_name} sudah ada di PR/PO dan tidak bisa dihapus. Ubah status barisnya menjadi Cancelled.";
+                }
+                continue;
+            }
+            $onPo = $line->purchase_order_items_count > 0 ? $line->activePoQty() : 0;
+            if ($onPo > 0 && (float) $kept[$line->id]['qty'] < $onPo - 0.00001) {
+                $errors[] = "Qty {$line->product_name} tidak boleh di bawah qty PO aktif ("
+                    .rtrim(rtrim(number_format($onPo, 2, '.', ''), '0'), '.').'). Revisi PO-nya dulu.';
+            }
+        }
+        if ($errors) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['items' => $errors]);
+        }
     }
 
     public function destroy(RequestForm $requestForm)

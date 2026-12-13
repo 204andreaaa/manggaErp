@@ -58,12 +58,18 @@ class RequestFormItem extends Model
     }
 
     /**
-     * Qty of this line put on a PR (deleted PRs not counted). An RF has one PR; older RFs may
+     * Qty of this line put on a PR (deleted and cancelled PRs not counted). An RF has one PR; older RFs may
      * have several, so this is the total. A PO line may order up to this much.
      */
     public function prQty(): float
     {
-        return (float) $this->purchaseRequestItems()->whereHas('purchaseRequest')->sum('pr_requested_qty');
+        return (float) $this->purchaseRequestItems()->whereHas('purchaseRequest', fn ($q) => $q->active())->sum('pr_requested_qty');
+    }
+
+    /** Qty of this line on POs that are not cancelled. */
+    public function activePoQty(): float
+    {
+        return (float) $this->purchaseOrderItems()->whereHas('purchaseOrder', fn ($q) => $q->where('status', '!=', 'Cancelled'))->sum('qty');
     }
 
     public function purchaseOrderItems()

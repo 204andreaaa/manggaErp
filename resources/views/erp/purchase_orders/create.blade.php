@@ -498,4 +498,5 @@
     }
   });
 </script>
+@include('erp.purchase_orders._tab_validation', ['formId' => 'poCreateForm'])
 @endsection

@@ -19,11 +19,20 @@ class PurchaseRequest extends Model
         'requestor',
         'pr_date',
         'status',
+        'cancelled_at',
+        'cancel_reason',
     ];
 
     protected $casts = [
         'pr_date' => 'date',
+        'cancelled_at' => 'datetime',
     ];
+
+    /** PRs still in force: a PR cancelled when its RF was revised stays as history only. */
+    public function scopeActive($query)
+    {
+        return $query->where('status', '!=', 'Cancelled');
+    }
 
     /** Name of the master expense type (jenis biaya). */
     public function getExpenseTypeNameAttribute(): ?string

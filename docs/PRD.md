@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.35 |
+| **Versi PRD** | 1.36 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -238,19 +238,27 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 | Dari → Ke | Aksi | Siapa | Syarat dan efek |
 |---|---|---|---|
 | — → Draft | Simpan / Clone | Permission `request_forms.create` (diberikan ke **semua role** secara default) | — |
-| Draft/Rejected → Submitted | Submit / Ajukan Ulang | Pembuat RF atau admin/superadmin | Minimal 1 item; harus ada konfigurasi approval `request_form` yang cocok (jenis project dan nominal), bila tidak: *"Approval flow is not configured"*. Membuka putaran approval baru. |
+| Draft/Rejected → Submitted | Submit / Ajukan Ulang | Pembuat RF atau admin/superadmin | Juga RF Draft hasil unlock (tombol "Ajukan Ulang"). Minimal 1 item; harus ada konfigurasi approval `request_form` yang cocok (jenis project dan nominal), bila tidak: *"Approval flow is not configured"*. Membuka putaran approval baru. |
 | Submitted → Approved | Approve level terakhir | Approver yang ditunjuk / anggota role / superadmin | Pembuat RF tidak boleh approve RF sendiri (kecuali superadmin) |
 | Submitted → Rejected | Reject | Sama dengan approve | Alasan wajib. Bisa diedit dan diajukan ulang |
-| Selain Draft → Draft | Unlock | Superadmin | **Seluruh riwayat approval dihapus** |
+| Selain Draft → Draft | Unlock (Revisi) | Superadmin | **Alasan wajib** (modal). **Riwayat approval tetap disimpan**: langkah yang belum jalan di putaran itu → Cancelled, ajukan ulang membuka **putaran baru dari level 1**. Dicatat sebagai **Revisi N** (lihat di bawah). **Ditolak bila PO aktif RF ini sudah punya GR atau pembayaran** (termin dibayar / diajukan / approved) — ubah lewat Revisi PO / Retur ke Supplier. RF tanpa PO: PR aktifnya **dibatalkan** (status Cancelled, tetap tercatat, qty terpenuhi dikembalikan). RF dengan PO aktif (tanpa GR/pembayaran): PR dan PO tetap berjalan. |
 | → dihapus | Hapus RF | Superadmin | **Ditolak bila masih ada PO yang belum Cancelled** (tombol abu-abu dengan alasan). PO yang sudah Cancelled, PR, item dan approval ikut dihapus. |
 
 - RF hanya bisa diedit saat Draft atau Rejected, dan **hanya oleh pembuatnya atau admin/superadmin**. Tombol Edit dan Submit tidak muncul untuk orang lain.
+- **Baris RF yang sudah ada di PR atau PO tidak bisa dihapus** saat edit (database akan ikut menghapus baris PR/PO-nya); ubah status barisnya jadi Cancelled. Qty baris RF **tidak boleh di bawah qty PO aktif** baris itu ("… Revisi PO-nya dulu").
+
+**Revisi RF (unlock)**
+- Setiap unlock membuat **Revisi 1, 2, …** (tabel `request_form_revisions`): alasan, siapa, status sebelum unlock, isi RF saat dibuka (baris, qty, harga, total) dan isi yang diajukan ulang. Halaman RF menampilkan banner "Revisi N" selama RF dibuka, dan kotak **Riwayat Revisi RF** (total sebelum → sesudah, barang ditambah / dihapus / qty-harga-status yang berubah, status Dalam revisi / Approved).
+- Revisi ditutup (Approved) saat RF di-approve lagi sampai level terakhir.
+- Selama RF dibuka (Draft) **PO tidak bisa dibuat** dari RF itu (form Create PO dan simpan PO menolak RF yang tidak Approved).
+- Setelah disetujui lagi: RF yang PR-nya dibatalkan dibuatkan **PR baru** seperti biasa. RF yang PO-nya tetap berjalan boleh dibuatkan **PR tambahan** berisi qty RF yang belum ada di PR aktif (barang baru dan tambahan qty); barang baru dibuatkan PO baru, tambahan qty barang yang sudah di-PO dimasukkan lewat Revisi PO.
 - Semua role mendapat `request_forms.view/create/submit` secara default (RoleSeeder + migrasi master `2026_11_12_000001`). Akibatnya tab Request Form di halaman karyawan juga terlihat oleh siapa pun yang boleh membuka halaman karyawan itu.
 - Status item berubah otomatis: PR dibuat → Ordered/Completed sesuai qty terpenuhi; PO dibuat → Ordered; PO cancel/hapus → Requested; GR diterima penuh → Completed.
 
 ### 5.2 Purchase Request (PR)
 - **Dibuat oleh:** logistik, superadmin, atau permission `request_forms.create_pr`, dari RF yang **Approved**.
-- **Satu RF hanya satu PR.** Setelah RF punya PR, tombol Create PR hilang dan server menolak PR kedua. Untuk mengganti PR, hapus PR yang ada dulu.
+- **Satu RF hanya satu PR (aktif).** Setelah RF punya PR, tombol Create PR hilang dan server menolak PR kedua. Untuk mengganti PR, hapus PR yang ada dulu. **Pengecualian:** RF yang direvisi (unlock) dan di-approve lagi setelah PR terakhir boleh dibuatkan **PR tambahan** selama masih ada qty RF yang belum masuk PR aktif; modalnya hanya menampilkan baris itu dengan qty maksimal sisa tersebut.
+- **PR Cancelled:** PR yang dibatalkan oleh unlock RF tetap tampil di RF (badge Cancelled + alasan + waktu), tidak dihitung sebagai PR (qty PR, syarat Create PO) dan tidak bisa dihapus.
 - **Isi:** pilih item RF dan qty yang diminta (default sisa qty yang belum terpenuhi). Jenis biaya PR mengikuti RF (tidak dipilih lagi).
 - **Batas qty:** qty PR per baris lebih dari 0 dan **maksimal qty RF**. Di modal, qty di atas qty RF membuat isian merah ("Melebihi qty RF (maks …)") dan tombol Buat PR mati; server juga menolak ("Qty PR tidak boleh melebihi qty RF: …").
 - **Kurang dari RF:** boleh. Sisanya **tidak diajukan dan tidak dibeli** (tidak ada PR susulan). Modal menampilkan catatan "Sisa X tidak diajukan / tidak dibeli" per baris dan "Tidak diajukan, tidak dibeli" untuk baris yang tidak dicentang; halaman detail PR menampilkan "dari N di RF; sisa X tidak diajukan / tidak dibeli".
@@ -268,10 +276,11 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 **Membuat PO**
 - Oleh procurement, superadmin, atau `purchase_orders.create`.
-- **PO dibuat dari PR:** RF tanpa PR tidak punya tombol Create PO, tidak muncul sebagai "RF Siap Diproses PO" di lonceng procurement, dan membuka form PO-nya dikembalikan dengan pesan "Buat PR dulu…".
+- **PO dibuat dari PR (aktif) dan RF yang Approved:** RF tanpa PR aktif tidak punya tombol Create PO, tidak muncul sebagai "RF Siap Diproses PO" di lonceng procurement, dan membuka form PO-nya dikembalikan dengan pesan "Buat PR dulu…".
 - Hanya item RF yang **ada di PR** dan belum ada di PO aktif (non-Cancelled) yang bisa dipilih.
 - **Qty PO bebas:** kolom Qty PO terisi qty PR (kolom "Qty PR") dan **boleh diubah**, lebih kecil atau lebih besar dari PR/RF (yang menjaga tetap budget: PO Project ditolak saat submit bila Budget Plan Detail tidak cukup). Server menolak baris yang tidak ada di PR ("… belum ada di PR"). Minimal satu baris dengan qty > 0.
 - Field: supplier (wajib; alamat, rekening, transfer to, payment terms terisi otomatis), gudang tujuan, contact person, tanggal (wajib), ETA, metode bayar (Bank Transfer/Cash/COD), payment terms, invoice to / attention to (default nama legal PT perusahaan tempat PO dibuat, dan "Finance <nama PT>"), tanda tangan (user role CEO), deskripsi, lampiran.
+- **Form bertab:** tombol Simpan ada di tab terakhir. Bila ada isian wajib / tidak valid di tab lain (mis. Supplier kosong), Simpan tidak diam: sistem pindah ke tab itu, tab ditandai merah dengan "!", isian merah, dan alert "PO belum bisa disimpan…" menyebut tab dan isiannya. Error dari server juga menandai dan membuka tab yang bermasalah. Berlaku di Create dan Edit PO.
 - Item: qty, harga satuan, **PPN % per baris** (default 11, boleh 0; nominal PPN = qty × harga × PPN%, dibulatkan ke rupiah, dihitung server), remark. Baris qty 0 diabaikan. Baris PO lama yang hanya punya nominal pajak tampil di form edit sebagai persen (nominal ÷ qty × harga).
 - Total: `total_po_amount` = Σ qty × harga; `tax` = Σ pajak; `total_po_amount_with_tax` = jumlah keduanya.
 - Jenis biaya PO disalin dari RF.
@@ -972,7 +981,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-13: **525 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-14: **529 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -993,6 +1002,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-14 | 1.36 | **Revisi RF (unlock) dan form PO bertab.** Unlock RF wajib alasan dan tidak lagi menghapus approval: riwayat tetap, ajukan ulang = putaran baru dari level 1, dicatat sebagai Revisi N (isi sebelum/sesudah, riwayat di halaman RF). Unlock ditolak bila PO RF itu sudah ada GR/pembayaran; RF tanpa PO: PR dibatalkan (status Cancelled, tetap tercatat) lalu PR baru setelah approve; RF dengan PO aktif: PO jalan terus, PR tambahan untuk qty yang belum masuk PR. Baris RF yang sudah di PR/PO tidak bisa dihapus (sebelumnya ikut menghapus baris PR/PO), qty tidak boleh di bawah qty PO aktif. PO hanya dari RF Approved dan PR aktif. Form PO: Simpan menunjukkan tab dan isian yang belum lengkap. |
 | 2026-12-13 | 1.35 | **Edit termin:** termin Draft/Rejected yang belum dibayar bisa diedit di tempat (nominal, jenis, metode, GR, remark), nominal dibatasi total PA dikurangi termin lain; nomor dan urutan termin tetap. Halaman termin kini menampilkan pesan validasi (mis. bukti bayar wajib) yang sebelumnya tidak terlihat. |
 | 2026-12-13 | 1.34 | **Notifikasi per PT dan perbaikan termin.** Notifikasi tersimpan mencatat PT-nya (kolom `project_id`, migrasi master); lonceng, tandai dibaca dan pembaruan langsung hanya untuk PT yang dibuka (sebelumnya notifikasi PT lain ikut tampil, dan "tandai dibaca" berdasarkan nomor dokumen bisa mengenai dokumen PT lain). Termin: **bukti pembayaran wajib** saat Mark as Paid (kecuali seluruhnya ditutup Saldo Supplier); tombol Mark as Paid mengikuti izin `mark_paid` (sebelumnya hanya role finance, CEO tidak melihatnya); termin Cancelled tidak lagi mengunci antrean termin berikutnya dan tidak dihitung sebagai teralokasi; termin yang sedang diajukan tidak bisa dihapus; tabel termin menampilkan Paid dan Cancelled; tambah termin / PA manual tanpa remark tidak lagi gagal; Unlock PO memeriksa termin dibayar lewat tanggal bayar (sebelumnya memakai kolom yang tidak ada). |
 | 2026-12-10 | 1.33 | **Revisi PO, Retur ke Supplier, Saldo Supplier.** Qty PO bebas lagi (kunci qty v1.32 dicabut), PPN % per baris (nominal dihitung server). PO bisa diedit saat Submitted/Approved/Completed sebagai revisi (Rev N, riwayat perubahan, "Rev N" di cetakan): total ≤ total terakhir yang di-approve/diajukan = status tetap, total naik = putaran approval baru dari level 1 dengan approval lama tetap di riwayat; termin dan GR ditahan selama approval ulang; barang bisa dihapus dan ditambah lagi; qty tidak boleh di bawah yang sudah diterima. Termin yang belum diproses mengikuti total baru, termin "Penyesuaian" bila perlu. **Retur ke Supplier** (§5.5.2, RS-, dari GR Received, satu approval `supplier_return_approval`/`supplier_returns.approve`): stok keluar, qty diterima PO turun, pilihan Ganti barang atau Kurangi PO. **Saldo Supplier** (§6.2.1): lebih bayar karena PO turun di bawah yang sudah dibayar, ditutup dengan refund atau dipotong saat Mark as Paid termin PO lain. Permission `supplier_returns.*` dan `supplier_credits.*` lewat migrasi master; `erp:sync-stocks` dan `erp:reset-test-data` ikut tabel baru. |

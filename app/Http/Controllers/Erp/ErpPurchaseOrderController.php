@@ -61,13 +61,16 @@ class ErpPurchaseOrderController extends Controller
         );
 
         // A PO is made from the RF's PR: only lines on the PR, not yet on an active PO.
-        if (! $requestForm->purchaseRequests()->exists()) {
+        if ($requestForm->status !== 'Approved') {
+            return redirect()->back()->with('error', 'PO hanya bisa dibuat dari Request Form yang Approved (RF ini sedang berstatus '.$requestForm->status.').');
+        }
+        if (! $requestForm->activePurchaseRequests()->exists()) {
             return redirect()->back()->with('error', 'Buat PR dulu: PO hanya bisa dibuat dari Request Form yang sudah punya PR.');
         }
         $activePoItem = function ($q) {
             $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled'));
         };
-        $onPr = fn ($q) => $q->whereHas('purchaseRequest');
+        $onPr = fn ($q) => $q->whereHas('purchaseRequest', fn ($pr) => $pr->active());
         $outstandingItemsCount = $requestForm->items()->whereHas('purchaseRequestItems', $onPr)->whereDoesntHave('purchaseOrderItems', $activePoItem)->count();
         if ($outstandingItemsCount === 0) {
             return redirect()->back()->with('error', 'Semua barang di Request Form ini sudah dibuatkan PO.');
@@ -158,6 +161,9 @@ class ErpPurchaseOrderController extends Controller
         ]);
 
         $rf = RequestForm::findOrFail($data['request_form_id']);
+        if ($rf->status !== 'Approved') {
+            return redirect()->back()->with('error', 'PO hanya bisa dibuat dari Request Form yang Approved (RF ini sedang berstatus '.$rf->status.').')->withInput();
+        }
         $lines = \App\Services\PurchaseOrderLines::normalise($data['items']);
         if (!$lines) {
             throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'PO harus punya minimal satu barang dengan qty lebih dari 0.']);
@@ -264,12 +270,12 @@ class ErpPurchaseOrderController extends Controller
         $requestForm = $purchaseOrder->requestForm;
 
         // Lines of the same RF that can be added back: on the PR (when the RF has one), not on this or another active PO.
-        $hasPr = $requestForm?->purchaseRequests()->exists();
+        $hasPr = $requestForm?->activePurchaseRequests()->exists();
         $addableItems = $requestForm
             ? $requestForm->items()
                 ->whereNotIn('id', $purchaseOrder->items->pluck('request_form_item_id'))
                 ->whereDoesntHave('purchaseOrderItems', fn ($q) => $q->whereHas('purchaseOrder', fn ($po) => $po->where('status', '!=', 'Cancelled')))
-                ->when($hasPr, fn ($q) => $q->whereHas('purchaseRequestItems', fn ($p) => $p->whereHas('purchaseRequest')))
+                ->when($hasPr, fn ($q) => $q->whereHas('purchaseRequestItems', fn ($p) => $p->whereHas('purchaseRequest', fn ($pr) => $pr->active())))
                 ->with('erpProduct.uom')->get()
             : collect();
         
