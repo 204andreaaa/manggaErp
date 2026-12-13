@@ -189,8 +189,11 @@ class RequestFormRevisionTest extends ErpTestCase
         $this->assertSame(2, PurchaseRequest::active()->count());
         $this->assertFalse($rf->fresh()->needsPr());
 
-        // the new line can go on a new PO
+        // the new line can go on a new PO, or be added to the old PO through a PO revision
         $this->actingInProject($this->superadmin)->get(route('erp.purchase-orders.create', $rf))->assertOk()->assertSee('Patch Cord');
+        $oldPo = ErpPurchaseOrder::sole();
+        $this->actingInProject($this->superadmin)->get(route('erp.purchase-orders.edit', $oldPo))->assertOk()
+            ->assertSee('value="'.$newLine->id.'"', false);
     }
 
     public function test_unlock_is_refused_once_a_po_has_goods_receipt(): void

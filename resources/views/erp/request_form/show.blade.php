@@ -935,7 +935,7 @@
               <i class="bx bx-info-circle me-1"></i>
               @if($isExtraPr)
                 <b>PR tambahan dari revisi RF.</b> Isinya hanya qty RF yang belum masuk PR aktif. Barang yang sudah ada di PO
-                dan qty-nya naik: tambahkan lewat <b>Revisi PO</b> PO tersebut; barang baru dibuatkan PO baru dari PR ini.
+                dan qty-nya naik: tambahkan lewat <b>Revisi PO</b> PO tersebut. Barang baru boleh ditambahkan ke PO lama (Revisi PO → Tambah Barang) atau dibuatkan PO baru.
               @else
                 Satu RF hanya bisa dibuat <b>satu PR</b>. Qty PR maksimal sama dengan qty RF. Barang yang tidak dicentang,
                 atau sisa qty jika qty PR lebih kecil dari qty RF, <b>tidak diajukan dan tidak akan dibeli</b>.
