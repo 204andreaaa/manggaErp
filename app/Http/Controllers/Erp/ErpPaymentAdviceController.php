@@ -161,7 +161,7 @@ class ErpPaymentAdviceController extends Controller
             $pad->payment_amount_with_tax = $data['initial_payment_amount'];
             $pad->payment_method = $data['payment_method'];
             $pad->payment_type = $data['payment_type'];
-            $pad->remark = $data['remark'];
+            $pad->remark = $data['remark'] ?? null;
             $pad->days_invoice_overdue = '< 30';
             $pad->days_overdue = 1;
             $pad->approval_status = 'Draft';
@@ -192,7 +192,7 @@ class ErpPaymentAdviceController extends Controller
             return redirect()->back()->with('error', 'Payment Advice ini sudah Lunas, tidak dapat menambah rincian termin lagi.');
         }
 
-        $allocatedSum = $paymentAdvice->details()->sum('payment_amount_with_tax');
+        $allocatedSum = $paymentAdvice->details()->where('approval_status', '!=', 'Cancelled')->sum('payment_amount_with_tax');
         $unallocated = max(0, $paymentAdvice->total_invoice_amount_with_tax - $allocatedSum);
 
         if ($unallocated <= 0) {
@@ -222,7 +222,7 @@ class ErpPaymentAdviceController extends Controller
             $pad->payment_amount_with_tax = $data['payment_amount'];
             $pad->payment_method = $data['payment_method'];
             $pad->payment_type = $data['payment_type'];
-            $pad->remark = $data['remark'];
+            $pad->remark = $data['remark'] ?? null;
             $pad->days_invoice_overdue = '< 30';
             $pad->days_overdue = 1;
             $pad->approval_status = 'Draft';
@@ -247,8 +247,8 @@ class ErpPaymentAdviceController extends Controller
             return redirect()->back()->with('error', 'Anda tidak memiliki hak akses untuk menghapus termin pembayaran.');
         }
 
-        if ($paymentAdviceDetail->approval_status === 'Approved' || $paymentAdviceDetail->date_paid) {
-            return redirect()->back()->with('error', 'Termin yang sudah di-Approve atau sudah dibayar tidak dapat dihapus.');
+        if (!in_array($paymentAdviceDetail->approval_status ?: 'Draft', ['Draft', 'Rejected'], true) || $paymentAdviceDetail->date_paid) {
+            return redirect()->back()->with('error', 'Hanya termin Draft atau Rejected yang bisa dihapus. Termin yang sedang diajukan, sudah di-Approve, dibayar atau dibatalkan tidak dapat dihapus.');
         }
 
         DB::beginTransaction();
@@ -758,10 +758,15 @@ class ErpPaymentAdviceController extends Controller
             return redirect()->back()->with('error', $reason);
         }
 
+        // Proof of the transfer is required, unless Saldo Supplier covers the whole termin (nothing is transferred).
+        $offsetAll = $request->filled('credit_id')
+            && (float) $request->input('credit_amount') + 0.5 >= (float) $paymentAdviceDetail->payment_amount_with_tax;
         $request->validate([
-            'payment_receipt' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'payment_receipt' => ($offsetAll ? 'nullable' : 'required').'|file|mimes:pdf,jpg,jpeg,png|max:10240',
             'credit_id' => 'nullable|integer',
             'credit_amount' => 'nullable|numeric|min:0',
+        ], [
+            'payment_receipt.required' => 'Bukti pembayaran (slip transfer) wajib diupload sebelum termin ditandai dibayar.',
         ]);
 
         DB::beginTransaction();

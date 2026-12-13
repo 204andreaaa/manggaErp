@@ -1157,7 +1157,7 @@ class ErpPurchaseOrderController extends Controller
         }
 
         if ($purchaseOrder->paymentAdvices()->where('status', 'Completed')->exists() || 
-            $purchaseOrder->paymentAdvices()->whereHas('details', fn($q) => $q->where('status', 'Paid'))->exists()) {
+            $purchaseOrder->paymentAdvices()->whereHas('details', fn($q) => $q->whereNotNull('date_paid'))->exists()) {
             return redirect()->back()->with('error', 'PO tidak dapat di-unlock karena sudah ada Termin Pembayaran yang telah dibayar (Paid).');
         }
 

@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.33 |
+| **Versi PRD** | 1.34 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -421,14 +421,14 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 **Operasi termin**
 | Aksi | Siapa | Aturan |
 |---|---|---|
-| Tambah termin | Finance/superadmin | Nominal tidak boleh melebihi sisa yang belum dialokasikan |
-| Hapus termin | Finance/superadmin | Tidak boleh bila sudah Approved atau dibayar |
+| Tambah termin | Finance/superadmin | Nominal tidak boleh melebihi sisa yang belum dialokasikan (total PA − termin yang tidak Cancelled) |
+| Hapus termin | Finance/superadmin | **Hanya termin Draft atau Rejected** (bukan yang sedang diajukan, Approved, dibayar atau Cancelled) |
 | Update invoice | Finance/superadmin | No invoice wajib; lampiran pdf/jpg/png maks 10 MB |
-| Submit termin | Finance/superadmin | No invoice wajib (bukan "-"); **termin sebelumnya harus sudah Approved**; approval dari konfigurasi `payment_advice` sesuai nominal; bila tidak ada konfigurasi, Finance atau CEO yang approve |
+| Submit termin | Finance/superadmin | No invoice wajib (bukan "-"); **termin sebelumnya harus sudah Approved** (termin Cancelled dilewati, tidak mengunci antrean); approval dari konfigurasi `payment_advice` sesuai nominal; bila tidak ada konfigurasi, Finance atau CEO yang approve |
 | Approve / Reject | Approver yang ditunjuk, role, atau superadmin | Pemilik PA tidak boleh approve sendiri |
-| Tandai dibayar | Finance/superadmin | Termin harus Approved; bukti bayar opsional. Opsional **Potong dari Saldo Supplier**: pilih saldo terbuka supplier yang sama dan nominal (≤ sisa saldo dan ≤ nominal termin); termin mencatat potongan dan nominal yang ditransfer, saldo berkurang (§6.2.1) |
+| Tandai dibayar | Yang punya `payment_advice_details.mark_paid` (Finance, Head of Finance, CEO, superadmin; tombol mengikuti izin ini) | Termin harus Approved; **bukti pembayaran (slip transfer, pdf/jpg/png maks 10 MB) wajib**: tombol konfirmasi baru aktif setelah file dipilih dan server menolak tanpa file ("Bukti pembayaran (slip transfer) wajib diupload…"). Pengecualian: potongan Saldo Supplier menutup seluruh nominal termin (tidak ada transfer). Opsional **Potong dari Saldo Supplier**: pilih saldo terbuka supplier yang sama dan nominal (≤ sisa saldo dan ≤ nominal termin); termin mencatat potongan dan nominal yang ditransfer, saldo berkurang (§6.2.1) |
 
-**Status termin:** Draft → Submitted → Approved → (dibayar), atau Rejected (bisa diajukan ulang) / Cancelled.
+**Status termin:** Draft → Submitted → Approved → **Paid** (tanggal bayar), atau Rejected (bisa diajukan ulang) / Cancelled. Tabel termin di halaman PA menampilkan **Paid** + tanggal (dan potongan saldo supplier bila ada), **Approved / belum dibayar**, Submitted, Rejected, **Cancelled** (sebelumnya termin dibayar hanya tertulis Approved dan termin Cancelled tertulis Draft).
 
 **Penutupan:** PA **closed/Completed** saat outstanding = 0 dan semua termin aktif sudah dibayar. Saat itu `payment_closed` PO = true dan aturan Completed PO dicek.
 
@@ -827,6 +827,7 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 - **Live update:** setiap perubahan data disiarkan lewat Reverb; halaman yang terbuka memuat ulang datanya sendiri.
 - Tombol **Tandai semua dibaca** menandai semua notifikasi tersimpan sebagai dibaca. Daftar tugas otomatis tetap tampil sampai tugasnya selesai.
 - Notifikasi yang sudah dibaca dihapus otomatis setelah 7 hari.
+- **Per PT (perusahaan):** notifikasi tersimpan mencatat PT tempat ia dibuat. Lonceng hanya menampilkan notifikasi PT yang sedang dibuka (daftar tugas otomatis memang sudah per PT karena dibaca dari database PT itu). Tandai dibaca, tandai semua dibaca dan "dibaca saat dokumen dibuka" hanya mengenai notifikasi PT itu (nomor dokumen di PT lain bisa sama tetapi dokumennya lain). Bunyi notifikasi dan pembaruan langsung dari PT lain diabaikan. Notifikasi lama (sebelum v1.34) tidak punya PT dan tetap tampil di semua PT sampai terhapus otomatis.
 
 ### 11.5 Custom Reports
 - Jenis laporan: alur procurement (PO + RF + WID + supplier + GR + PA), PO, RF, GR, Payment Advice, WID, stok, karyawan.
@@ -970,7 +971,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-10: **520 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-13: **524 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -991,6 +992,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-13 | 1.34 | **Notifikasi per PT dan perbaikan termin.** Notifikasi tersimpan mencatat PT-nya (kolom `project_id`, migrasi master); lonceng, tandai dibaca dan pembaruan langsung hanya untuk PT yang dibuka (sebelumnya notifikasi PT lain ikut tampil, dan "tandai dibaca" berdasarkan nomor dokumen bisa mengenai dokumen PT lain). Termin: **bukti pembayaran wajib** saat Mark as Paid (kecuali seluruhnya ditutup Saldo Supplier); tombol Mark as Paid mengikuti izin `mark_paid` (sebelumnya hanya role finance, CEO tidak melihatnya); termin Cancelled tidak lagi mengunci antrean termin berikutnya dan tidak dihitung sebagai teralokasi; termin yang sedang diajukan tidak bisa dihapus; tabel termin menampilkan Paid dan Cancelled; tambah termin / PA manual tanpa remark tidak lagi gagal; Unlock PO memeriksa termin dibayar lewat tanggal bayar (sebelumnya memakai kolom yang tidak ada). |
 | 2026-12-10 | 1.33 | **Revisi PO, Retur ke Supplier, Saldo Supplier.** Qty PO bebas lagi (kunci qty v1.32 dicabut), PPN % per baris (nominal dihitung server). PO bisa diedit saat Submitted/Approved/Completed sebagai revisi (Rev N, riwayat perubahan, "Rev N" di cetakan): total ≤ total terakhir yang di-approve/diajukan = status tetap, total naik = putaran approval baru dari level 1 dengan approval lama tetap di riwayat; termin dan GR ditahan selama approval ulang; barang bisa dihapus dan ditambah lagi; qty tidak boleh di bawah yang sudah diterima. Termin yang belum diproses mengikuti total baru, termin "Penyesuaian" bila perlu. **Retur ke Supplier** (§5.5.2, RS-, dari GR Received, satu approval `supplier_return_approval`/`supplier_returns.approve`): stok keluar, qty diterima PO turun, pilihan Ganti barang atau Kurangi PO. **Saldo Supplier** (§6.2.1): lebih bayar karena PO turun di bawah yang sudah dibayar, ditutup dengan refund atau dipotong saat Mark as Paid termin PO lain. Permission `supplier_returns.*` dan `supplier_credits.*` lewat migrasi master; `erp:sync-stocks` dan `erp:reset-test-data` ikut tabel baru. |
 | 2026-12-09 | 1.32 | **PO dan TOP:** qty PO sekarang terkunci = qty PR (readonly di buat/edit PO, server menolak qty berbeda; sebelumnya boleh lebih kecil). Cetakan PO menampilkan kolom TAX per baris dan baris TAX di ringkasan (sebelumnya tax tidak tertulis; TOTAL PRICE per baris diam-diam sudah termasuk tax sehingga tidak cocok dengan SUB TOTAL). Edit TOP diperbaiki: modal edit ada di dalam tabel sehingga browser memindahkan form-nya, jadwal termin tidak tampil, dan menyimpan dengan Active tercentang ditolak validasi (terkirim "on"). Kini modal di luar tabel dan Active mengirim 0/1. |
 | 2026-12-09 | 1.31 | **PR dan PO:** satu RF hanya satu PR (PR kedua ditolak; tombol Create PR hilang). Qty PR maksimal qty RF (isian merah + tombol mati, server menolak); bila kurang, sisanya tidak diajukan/tidak dibeli dan ditandai di modal PR dan detail PR. PR tidak bisa dihapus selama ada PO aktif. PO hanya bisa dibuat dari RF yang punya PR, hanya untuk baris di PR, qty awal = qty PR dan maksimal qty PR (create dan edit; baris PO lama tanpa PR tidak dibatasi). Sebelumnya qty PR/PO tidak dibatasi dan form PO hanya membaca PR pertama. |

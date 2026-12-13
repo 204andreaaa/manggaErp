@@ -101,7 +101,7 @@
           <i class="bx bx-time-five me-1"></i>Approval In Progress
         </span>
       @elseif($paymentAdviceDetail->approval_status === 'Approved' && !$paymentAdviceDetail->date_paid)
-        @if(auth()->user()->hasRole('finance') || auth()->user()->hasRole('superadmin'))
+        @if(auth()->user()->hasPermission('payment_advice_details.mark_paid'))
           <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#markPaidModal">
             <i class="bx bx-check-double me-1"></i>Mark as Paid
           </button>
@@ -660,7 +660,7 @@
             </script>
           @endif
           <div class="mb-3">
-            <label class="form-label fw-bold">Upload Bukti Slip Transfer Bank (Opsional)</label>
+            <label class="form-label fw-bold">Upload Bukti Slip Transfer Bank <span class="text-danger">*</span></label>
             <div class="paste-dropzone" data-target="#payment_receipt_input">
               <input type="file" name="payment_receipt" id="payment_receipt_input" class="d-none paste-file-input" accept=".pdf,.jpg,.jpeg,.png">
               <div class="dropzone-idle py-2">
@@ -670,12 +670,32 @@
               </div>
               <div class="dropzone-preview d-none text-start"></div>
             </div>
-            <small class="text-muted d-block mt-1">Lampirkan resi transfer bank / bukti kas keluar sebagai arsip audit.</small>
+            <small class="text-muted d-block mt-1">Wajib: resi transfer bank / bukti kas keluar (PDF, JPG, PNG, maks 10 MB). Tombol konfirmasi aktif setelah file dipilih.</small>
+            <div class="small text-danger mt-1 d-none" id="receiptMissing">Bukti pembayaran wajib diupload.</div>
+            <script>
+              // Mark as Paid needs the transfer receipt, unless Saldo Supplier covers the whole termin.
+              document.addEventListener('DOMContentLoaded', function () {
+                const input = document.getElementById('payment_receipt_input');
+                const btn = document.getElementById('btnMarkPaid');
+                const termin = {{ (float) $paymentAdviceDetail->payment_amount_with_tax }};
+                function refresh() {
+                  const sel = document.getElementById('creditSelect');
+                  const amt = document.getElementById('creditAmount');
+                  const offsetAll = sel && sel.value && (parseFloat(amt.value) || 0) + 0.5 >= termin;
+                  const hasFile = input && input.files && input.files.length > 0;
+                  btn.disabled = !(hasFile || offsetAll);
+                }
+                if (input) input.addEventListener('change', refresh);
+                document.addEventListener('change', refresh);
+                document.addEventListener('input', refresh);
+                refresh();
+              });
+            </script>
           </div>
         </div>
         <div class="modal-footer border-top bg-light">
           <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Batal</button>
-          <button type="submit" class="btn btn-success btn-sm rounded-pill px-4"><i class="bx bx-check me-1"></i>Konfirmasi Lunas (Mark as Paid)</button>
+          <button type="submit" class="btn btn-success btn-sm rounded-pill px-4" id="btnMarkPaid" disabled><i class="bx bx-check me-1"></i>Konfirmasi Lunas (Mark as Paid)</button>
         </div>
       </form>
     </div>

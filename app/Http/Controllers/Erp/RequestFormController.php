@@ -504,6 +504,7 @@ class RequestFormController extends Controller
 
         // Opening the RF counts as reading the viewer's notifications about it.
         \App\Models\Notification::where('user_id', auth()->id())
+            ->forCurrentProject()
             ->where('reference_type', 'request_form')->where('reference_id', $requestForm->id)
             ->where('is_read', false)
             ->update(['is_read' => true, 'read_at' => now()]);

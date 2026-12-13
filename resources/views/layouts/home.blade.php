@@ -704,8 +704,12 @@
         @auth
         document.addEventListener('DOMContentLoaded', function () {
             if (window.Echo) {
+                // Notifications and record pulses of another PT are ignored here (the bell only lists this PT's).
+                const currentProjectId = @json(\App\Models\Notification::currentProjectId());
+                const samePt = (e) => !e || e.project_id == null || currentProjectId == null || Number(e.project_id) === Number(currentProjectId);
                 window.Echo.private('App.Models.User.{{ auth()->id() }}')
-                    .listen('.notification.created', function () {
+                    .listen('.notification.created', function (e) {
+                        if (!samePt(e)) return;
                         fetchNavbarNotifications();
                         playNotificationSound();
                     });
@@ -716,6 +720,7 @@
                 // on the websocket event itself, only type/id/status.
                 window.Echo.private('erp.live')
                     .listen('.record.changed', function (e) {
+                        if (!samePt(e)) return;
                         window.dispatchEvent(new CustomEvent('erp-live-update', { detail: e }));
                     });
             }

@@ -294,6 +294,7 @@ class ApprovalController extends Controller
     private function markRfNotificationsRead(int $requestFormId): void
     {
         \App\Models\Notification::where('reference_type', 'request_form')
+            ->forCurrentProject()
             ->where('reference_id', $requestFormId)
             ->where('is_read', false)
             ->where(fn ($q) => $q->where('user_id', auth()->id())

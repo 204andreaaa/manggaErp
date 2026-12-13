@@ -110,6 +110,7 @@ class NotificationHelper
     public static function markAsReadByReference(string $type, string $refType, int $refId): void
     {
         Notification::where('type', $type)
+            ->forCurrentProject()
             ->where('reference_type', $refType)
             ->where('reference_id', $refId)
             ->where('is_read', false)

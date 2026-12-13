@@ -79,6 +79,10 @@ class ErpPaymentAdviceDetail extends Model
             if ($prev->id === $this->id) {
                 return null;
             }
+            // a cancelled termin is out of the schedule and does not hold the next ones back
+            if ($prev->approval_status === 'Cancelled') {
+                continue;
+            }
             if ($prev->approval_status !== 'Approved') {
                 return $prev;
             }

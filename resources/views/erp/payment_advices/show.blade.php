@@ -255,7 +255,7 @@
             <div class="card-header border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
               <h6 class="mb-0 fw-bold text-dark"><i class="bx bx-receipt me-1 text-primary"></i>Payment Advice Detail (Termin Pembayaran)</h6>
               @php
-                $unallocatedHeader = max(0, $paymentAdvice->total_invoice_amount_with_tax - $paymentAdvice->details->sum('payment_amount_with_tax'));
+                $unallocatedHeader = max(0, $paymentAdvice->total_invoice_amount_with_tax - $paymentAdvice->details->where('approval_status', '!=', 'Cancelled')->sum('payment_amount_with_tax'));
               @endphp
               @if(!$paymentAdvice->payment_closed && auth()->user()->hasPermission('payment_advices.update'))
                 @if($unallocatedHeader > 0)
@@ -296,8 +296,17 @@
                       <td class="text-end text-muted">IDR {{ number_format($pad->payment_amount, 0, ',', '.') }}</td>
                       <td class="text-end fw-bold text-dark">IDR {{ number_format($pad->payment_amount_with_tax, 0, ',', '.') }}</td>
                       <td class="text-center">
-                        @if($pad->approval_status === 'Approved')
+                        @if($pad->date_paid)
+                          <span class="badge bg-success fw-bold"><i class="bx bx-check-double me-1"></i>Paid</span>
+                          <div class="small text-muted">{{ $pad->date_paid->format('d M Y') }}</div>
+                          @if((float) $pad->credit_offset > 0)
+                            <div class="small text-success">saldo supplier -{{ number_format($pad->credit_offset, 0, ',', '.') }}</div>
+                          @endif
+                        @elseif($pad->approval_status === 'Cancelled')
+                          <span class="badge bg-label-secondary fw-bold text-decoration-line-through">Cancelled</span>
+                        @elseif($pad->approval_status === 'Approved')
                           <span class="badge bg-label-success fw-bold"><i class="bx bx-check-circle me-1"></i>Approved</span>
+                          <div class="small text-warning">belum dibayar</div>
                         @elseif($pad->approval_status === 'Submitted')
                           <span class="badge bg-label-warning fw-bold"><i class="bx bx-time me-1"></i>Submitted</span>
                         @elseif($pad->approval_status === 'Rejected')
@@ -555,7 +564,7 @@
       </div>
       <div class="modal-body">
         @php
-          $unallocatedInModal = max(0, $paymentAdvice->total_invoice_amount_with_tax - $paymentAdvice->details->sum('payment_amount_with_tax'));
+          $unallocatedInModal = max(0, $paymentAdvice->total_invoice_amount_with_tax - $paymentAdvice->details->where('approval_status', '!=', 'Cancelled')->sum('payment_amount_with_tax'));
         @endphp
         <div class="alert alert-info py-2 px-3 small mb-3">
           <i class="bx bx-info-circle me-1"></i>Sisa Kuota Termin yang Belum Terjadwal: <strong>IDR {{ number_format($unallocatedInModal, 0, ',', '.') }}</strong>

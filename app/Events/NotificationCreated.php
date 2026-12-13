@@ -40,6 +40,7 @@ class NotificationCreated implements ShouldBroadcastNow
     {
         return [
             'id' => $this->notification->id,
+            'project_id' => $this->notification->project_id,
             'type' => $this->notification->type,
             'title' => $this->notification->title,
             'body' => $this->notification->body,

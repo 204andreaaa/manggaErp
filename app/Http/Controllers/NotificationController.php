@@ -342,6 +342,7 @@ class NotificationController extends Controller
         // 5. PERSISTENT: Notifikasi Riwayat dari Database
         // ==========================================
         $dbNotifs = Notification::where('user_id', $user->id)
+            ->forCurrentProject()
             ->latest()
             ->limit(10)
             ->get();
@@ -379,6 +380,7 @@ class NotificationController extends Controller
     public function markAllAsRead()
     {
         Notification::where('user_id', auth()->id())
+            ->forCurrentProject()
             ->where('is_read', false)
             ->update(['is_read' => true, 'read_at' => Carbon::now()]);
 

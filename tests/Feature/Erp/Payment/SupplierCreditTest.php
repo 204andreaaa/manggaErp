@@ -90,7 +90,7 @@ class SupplierCreditTest extends PurchaseOrderTestCase
         $termin->update(['approval_status' => 'Approved']);
 
         $this->actingInProject($this->finance)->get(route('erp.payment-advice-details.show', $termin))->assertOk()->assertSee('Potong dari Saldo Supplier');
-        $this->post(route('erp.payment-advice-details.mark-paid', $termin), ['credit_id' => $credit->id, 'credit_amount' => 50_000])
+        $this->post(route('erp.payment-advice-details.mark-paid', $termin), ['credit_id' => $credit->id, 'credit_amount' => 50_000, 'payment_receipt' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 20, 'application/pdf')])
             ->assertSessionHas('success');
 
         $termin = $termin->fresh();

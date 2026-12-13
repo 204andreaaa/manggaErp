@@ -75,7 +75,7 @@ class PurchaseOrderCompletionTest extends PurchaseOrderTestCase
     private function payTheTermin(): void
     {
         $this->actingInProject($this->finance)
-            ->post(route('erp.payment-advice-details.mark-paid', $this->termin))
+            ->post(route('erp.payment-advice-details.mark-paid', $this->termin), ['payment_receipt' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 20, 'application/pdf')])
             ->assertSessionHas('success');
     }
 

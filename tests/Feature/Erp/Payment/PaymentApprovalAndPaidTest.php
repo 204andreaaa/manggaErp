@@ -96,7 +96,7 @@ class PaymentApprovalAndPaidTest extends ErpTestCase
         $this->assertFalse((bool) $pa->purchaseOrder->fresh()->payment_closed);
 
         $this->actingInProject($this->financeUser);
-        $this->post(route('erp.payment-advice-details.mark-paid', $detail))->assertSessionHas('success');
+        $this->post(route('erp.payment-advice-details.mark-paid', $detail), ['payment_receipt' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 20, 'application/pdf')])->assertSessionHas('success');
 
         $pa->refresh();
         $this->assertTrue($pa->payment_closed);
@@ -113,7 +113,7 @@ class PaymentApprovalAndPaidTest extends ErpTestCase
         $this->actingInProject($admin);
         $this->post(route('erp.payment-advice-details.approve', $first));
         $this->post(route('erp.payment-advice-details.approve', $first));
-        $this->post(route('erp.payment-advice-details.mark-paid', $first))->assertSessionHas('success');
+        $this->post(route('erp.payment-advice-details.mark-paid', $first), ['payment_receipt' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 20, 'application/pdf')])->assertSessionHas('success');
         $this->assertFalse($pa->fresh()->payment_closed);
         // the PO shows what was paid out so far and what is left
         $po = $pa->purchaseOrder->fresh();
@@ -127,7 +127,7 @@ class PaymentApprovalAndPaidTest extends ErpTestCase
         $this->post(route('erp.payment-advice-details.approve', $second));
         $this->assertFalse($pa->fresh()->payment_closed, 'all termins approved but one unpaid');
 
-        $this->post(route('erp.payment-advice-details.mark-paid', $second))->assertSessionHas('success');
+        $this->post(route('erp.payment-advice-details.mark-paid', $second), ['payment_receipt' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 20, 'application/pdf')])->assertSessionHas('success');
         $this->assertTrue($pa->fresh()->payment_closed);
         $this->assertSame('Completed', $pa->fresh()->status);
         $this->assertEquals(5_000_000, (float) $pa->purchaseOrder->fresh()->amount_paid);
@@ -140,7 +140,7 @@ class PaymentApprovalAndPaidTest extends ErpTestCase
         $this->actingInProject($this->makeUser('superadmin'));
         $this->post(route('erp.payment-advice-details.approve', $detail));
         $this->post(route('erp.payment-advice-details.approve', $detail));
-        $this->post(route('erp.payment-advice-details.mark-paid', $detail))->assertSessionHas('success');
+        $this->post(route('erp.payment-advice-details.mark-paid', $detail), ['payment_receipt' => \Illuminate\Http\UploadedFile::fake()->create('bukti.pdf', 20, 'application/pdf')])->assertSessionHas('success');
         $this->assertSame('Completed', $pa->fresh()->status);
 
         $this->get(route('erp.payment-advices.show', $pa))->assertOk()->assertSee('Completed');
