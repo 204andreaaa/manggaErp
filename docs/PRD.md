@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.34 |
+| **Versi PRD** | 1.35 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -422,6 +422,7 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 | Aksi | Siapa | Aturan |
 |---|---|---|
 | Tambah termin | Finance/superadmin | Nominal tidak boleh melebihi sisa yang belum dialokasikan (total PA − termin yang tidak Cancelled) |
+| Edit termin | Finance/superadmin/`payment_advices.update` | **Hanya termin Draft atau Rejected yang belum dibayar** (PA tidak Cancelled). Bisa ubah nominal, jenis/nama termin, metode bayar, GR terkait (harus GR PO itu), remark. Nominal maksimal = total PA − termin lain yang tidak Cancelled (isian merah + tombol simpan mati bila lewat; server menolak). Nomor SID dan urutan antrean termin tetap (beda dengan hapus + tambah, yang membuat termin pindah ke belakang). Tombol **Edit Termin** di halaman termin, ikon edit di tabel termin PA. |
 | Hapus termin | Finance/superadmin | **Hanya termin Draft atau Rejected** (bukan yang sedang diajukan, Approved, dibayar atau Cancelled) |
 | Update invoice | Finance/superadmin | No invoice wajib; lampiran pdf/jpg/png maks 10 MB |
 | Submit termin | Finance/superadmin | No invoice wajib (bukan "-"); **termin sebelumnya harus sudah Approved** (termin Cancelled dilewati, tidak mengunci antrean); approval dari konfigurasi `payment_advice` sesuai nominal; bila tidak ada konfigurasi, Finance atau CEO yang approve |
@@ -971,7 +972,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-13: **524 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-13: **525 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -992,6 +993,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-13 | 1.35 | **Edit termin:** termin Draft/Rejected yang belum dibayar bisa diedit di tempat (nominal, jenis, metode, GR, remark), nominal dibatasi total PA dikurangi termin lain; nomor dan urutan termin tetap. Halaman termin kini menampilkan pesan validasi (mis. bukti bayar wajib) yang sebelumnya tidak terlihat. |
 | 2026-12-13 | 1.34 | **Notifikasi per PT dan perbaikan termin.** Notifikasi tersimpan mencatat PT-nya (kolom `project_id`, migrasi master); lonceng, tandai dibaca dan pembaruan langsung hanya untuk PT yang dibuka (sebelumnya notifikasi PT lain ikut tampil, dan "tandai dibaca" berdasarkan nomor dokumen bisa mengenai dokumen PT lain). Termin: **bukti pembayaran wajib** saat Mark as Paid (kecuali seluruhnya ditutup Saldo Supplier); tombol Mark as Paid mengikuti izin `mark_paid` (sebelumnya hanya role finance, CEO tidak melihatnya); termin Cancelled tidak lagi mengunci antrean termin berikutnya dan tidak dihitung sebagai teralokasi; termin yang sedang diajukan tidak bisa dihapus; tabel termin menampilkan Paid dan Cancelled; tambah termin / PA manual tanpa remark tidak lagi gagal; Unlock PO memeriksa termin dibayar lewat tanggal bayar (sebelumnya memakai kolom yang tidak ada). |
 | 2026-12-10 | 1.33 | **Revisi PO, Retur ke Supplier, Saldo Supplier.** Qty PO bebas lagi (kunci qty v1.32 dicabut), PPN % per baris (nominal dihitung server). PO bisa diedit saat Submitted/Approved/Completed sebagai revisi (Rev N, riwayat perubahan, "Rev N" di cetakan): total ≤ total terakhir yang di-approve/diajukan = status tetap, total naik = putaran approval baru dari level 1 dengan approval lama tetap di riwayat; termin dan GR ditahan selama approval ulang; barang bisa dihapus dan ditambah lagi; qty tidak boleh di bawah yang sudah diterima. Termin yang belum diproses mengikuti total baru, termin "Penyesuaian" bila perlu. **Retur ke Supplier** (§5.5.2, RS-, dari GR Received, satu approval `supplier_return_approval`/`supplier_returns.approve`): stok keluar, qty diterima PO turun, pilihan Ganti barang atau Kurangi PO. **Saldo Supplier** (§6.2.1): lebih bayar karena PO turun di bawah yang sudah dibayar, ditutup dengan refund atau dipotong saat Mark as Paid termin PO lain. Permission `supplier_returns.*` dan `supplier_credits.*` lewat migrasi master; `erp:sync-stocks` dan `erp:reset-test-data` ikut tabel baru. |
 | 2026-12-09 | 1.32 | **PO dan TOP:** qty PO sekarang terkunci = qty PR (readonly di buat/edit PO, server menolak qty berbeda; sebelumnya boleh lebih kecil). Cetakan PO menampilkan kolom TAX per baris dan baris TAX di ringkasan (sebelumnya tax tidak tertulis; TOTAL PRICE per baris diam-diam sudah termasuk tax sehingga tidak cocok dengan SUB TOTAL). Edit TOP diperbaiki: modal edit ada di dalam tabel sehingga browser memindahkan form-nya, jadwal termin tidak tampil, dan menyimpan dengan Active tercentang ditolak validasi (terkirim "on"). Kini modal di luar tabel dan Active mengirim 0/1. |

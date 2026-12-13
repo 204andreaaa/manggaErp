@@ -241,6 +241,72 @@ class ErpPaymentAdviceController extends Controller
         }
     }
 
+    /** Largest amount a termin may have: the PA total minus the other termins that are not cancelled. */
+    public static function maxTerminAmount(ErpPaymentAdviceDetail $termin): float
+    {
+        $pa = $termin->paymentAdvice;
+        $others = (float) $pa->details()->whereKeyNot($termin->id)->where('approval_status', '!=', 'Cancelled')->sum('payment_amount_with_tax');
+
+        return max(0, round((float) $pa->total_invoice_amount_with_tax - $others, 2));
+    }
+
+    /**
+     * Edit a termin nobody is acting on yet (Draft / Rejected, not paid). It keeps its number and
+     * its place in the queue, which delete + add again would lose.
+     */
+    public function updateDetail(Request $request, ErpPaymentAdviceDetail $paymentAdviceDetail)
+    {
+        abort_unless(auth()->user()->hasPermission('payment_advices.update'), 403, 'Hanya tim Finance yang berhak mengubah termin pembayaran.');
+
+        if (!in_array($paymentAdviceDetail->approval_status ?: 'Draft', ['Draft', 'Rejected'], true) || $paymentAdviceDetail->date_paid) {
+            return redirect()->back()->with('error', 'Hanya termin Draft atau Rejected yang bisa diedit. Termin yang sedang diajukan, sudah di-Approve, dibayar atau dibatalkan dikunci.');
+        }
+        $pa = $paymentAdviceDetail->paymentAdvice;
+        if (!$pa || $pa->status === 'Cancelled') {
+            return redirect()->back()->with('error', 'Payment Advice ini sudah di-cancel.');
+        }
+
+        $max = self::maxTerminAmount($paymentAdviceDetail);
+        $data = $request->validate([
+            'payment_amount' => 'required|numeric|min:1|max:'.$max,
+            'payment_type' => 'required|string|max:100',
+            'payment_method' => 'required|string|max:100',
+            'remark' => 'nullable|string',
+            'erp_goods_receipt_id' => 'nullable|integer',
+        ], [
+            'payment_amount.max' => 'Nominal termin maksimal Rp '.number_format($max, 0, ',', '.').' (total PA dikurangi termin lain).',
+        ]);
+
+        $grId = $data['erp_goods_receipt_id'] ?? null;
+        if ($grId && !ErpGoodsReceipt::whereKey($grId)->where('erp_purchase_order_id', $pa->erp_purchase_order_id)->exists()) {
+            return redirect()->back()->with('error', 'GR yang dipilih bukan dari PO Payment Advice ini.')->withInput();
+        }
+        $gr = $grId ? ErpGoodsReceipt::find($grId) : null;
+
+        DB::beginTransaction();
+        try {
+            $paymentAdviceDetail->update([
+                'payment_amount' => $data['payment_amount'],
+                'payment_amount_with_tax' => $data['payment_amount'],
+                'payment_type' => $data['payment_type'],
+                'payment_method' => $data['payment_method'],
+                'remark' => $data['remark'] ?? null,
+                'erp_goods_receipt_id' => $gr?->id,
+                'gr_date' => $gr?->date,
+            ]);
+            $this->recalculateTotals($pa);
+            DB::commit();
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return redirect()->back()->with('error', 'Gagal mengubah termin: '.$e->getMessage());
+        }
+
+        NotificationHelper::pushLive('payment_advice', $pa->id, $pa->approval_status);
+
+        return redirect()->back()->with('success', 'Termin '.$paymentAdviceDetail->supplier_detail_no.' berhasil diubah.');
+    }
+
     public function destroyDetail(ErpPaymentAdviceDetail $paymentAdviceDetail)
     {
         if (!auth()->user()->hasPermission('payment_advices.update')) {

@@ -332,6 +332,9 @@
                               <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0" data-bs-toggle="tooltip" title="Ajukan ulang termin yang ditolak"><i class="bx bx-paper-plane me-1"></i>Ajukan Ulang</button>
                             </form>
                           @endif
+                          @if(auth()->user()->hasPermission('payment_advices.update') && in_array($pad->approval_status ?: 'Draft', ['Draft', 'Rejected'], true) && !$pad->date_paid)
+                            <a href="{{ route('erp.payment-advice-details.show', $pad) }}#edit" class="btn btn-sm btn-icon btn-outline-warning rounded-circle" data-bs-toggle="tooltip" title="Edit Termin"><i class="bx bx-edit"></i></a>
+                          @endif
                           @if(auth()->user()->hasPermission('payment_advices.update') && ($pad->approval_status === 'Draft' || empty($pad->approval_status)))
                             <form action="{{ route('erp.payment-advice-details.destroy', $pad) }}" method="POST" class="d-inline" onsubmit="return confirm('Apakah Anda yakin ingin menghapus termin ini untuk menyesuaikan jadwal custom?');">
                               @csrf

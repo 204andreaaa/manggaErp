@@ -150,6 +150,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('payment-advices/{paymentAdvice}/details', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'storeDetail'])->name('payment-advice-details.store');
         Route::get('payment-advice-details/{paymentAdviceDetail}', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'showDetail'])->name('payment-advice-details.show');
         Route::delete('payment-advice-details/{paymentAdviceDetail}', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'destroyDetail'])->name('payment-advice-details.destroy');
+        Route::put('payment-advice-details/{paymentAdviceDetail}', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'updateDetail'])->name('payment-advice-details.update');
         Route::post('payment-advice-details/{paymentAdviceDetail}/update-invoice', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'updateInvoice'])->name('payment-advice-details.update-invoice');
         Route::post('payment-advice-details/{paymentAdviceDetail}/submit', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'submitDetail'])->name('payment-advice-details.submit');
         Route::post('payment-advice-details/{paymentAdviceDetail}/approve', [\App\Http\Controllers\Erp\ErpPaymentAdviceController::class, 'approveDetail'])->name('payment-advice-details.approve');

@@ -25,6 +25,12 @@
       <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
   @endif
+  @if($errors->any())
+    <div class="alert alert-danger alert-dismissible shadow-sm border-0 mb-4" role="alert">
+      <ul class="mb-0 ps-3">@foreach($errors->all() as $err)<li>{{ $err }}</li>@endforeach</ul>
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+  @endif
 
   @php
     $unapprovedPrev = $paymentAdviceDetail->previousUnapprovedDetail();
@@ -81,6 +87,14 @@
       <a href="{{ route('erp.payment-advices.show', $paymentAdviceDetail->paymentAdvice) }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
         <i class="bx bx-arrow-back me-1"></i>Back to PA Header
       </a>
+
+      {{-- Edit Termin: Draft / Rejected and not paid, keeps its number and place in the queue --}}
+      @php $canEditTermin = in_array($paymentAdviceDetail->approval_status ?: 'Draft', ['Draft', 'Rejected'], true) && !$paymentAdviceDetail->date_paid && $paymentAdviceDetail->paymentAdvice?->status !== 'Cancelled' && auth()->user()->hasPermission('payment_advices.update'); @endphp
+      @if($canEditTermin)
+        <button type="button" class="btn btn-outline-warning btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#editTerminModal">
+          <i class="bx bx-edit me-1"></i>Edit Termin
+        </button>
+      @endif
 
       @if(in_array($paymentAdviceDetail->approval_status, ['Draft', 'Rejected'], true))
         @if($unapprovedPrev)
@@ -521,6 +535,83 @@
 </div>
 
 {{-- Modal Submit Approval --}}
+@if($canEditTermin)
+@php
+  $maxTermin = \App\Http\Controllers\Erp\ErpPaymentAdviceController::maxTerminAmount($paymentAdviceDetail);
+  $terminGrs = $paymentAdviceDetail->paymentAdvice?->purchaseOrder?->goodsReceipts ?? collect();
+@endphp
+<div class="modal fade" id="editTerminModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow">
+      <form action="{{ route('erp.payment-advice-details.update', $paymentAdviceDetail) }}" method="POST">
+        @csrf
+        @method('PUT')
+        <div class="modal-header bg-warning bg-opacity-10">
+          <h5 class="modal-title fw-bold"><i class="bx bx-edit me-1"></i>Edit Termin {{ $paymentAdviceDetail->supplier_detail_no }}</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-info py-2 small">Nomor termin dan urutannya tetap. Nominal maksimal <strong>IDR {{ number_format($maxTermin, 0, ',', '.') }}</strong> (total PA dikurangi termin lain).</div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Jenis / Nama Termin <span class="text-danger">*</span></label>
+            <input type="text" name="payment_type" class="form-control" value="{{ old('payment_type', $paymentAdviceDetail->payment_type) }}" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Nominal (IDR) <span class="text-danger">*</span></label>
+            <input type="number" step="0.01" min="1" max="{{ $maxTermin }}" name="payment_amount" id="editTerminAmount" class="form-control" value="{{ old('payment_amount', (float) $paymentAdviceDetail->payment_amount_with_tax) }}" required>
+            <div class="invalid-feedback">Melebihi batas IDR {{ number_format($maxTermin, 0, ',', '.') }}.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">Metode Bayar <span class="text-danger">*</span></label>
+            <select name="payment_method" class="form-select" required>
+              @foreach(array_unique(['Bank Transfer', 'Cash', 'Giro', $paymentAdviceDetail->payment_method ?: 'Bank Transfer']) as $method)
+                <option value="{{ $method }}" @selected(old('payment_method', $paymentAdviceDetail->payment_method) === $method)>{{ $method }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold">GR terkait</label>
+            <select name="erp_goods_receipt_id" class="form-select">
+              <option value="">- Tidak ada -</option>
+              @foreach($terminGrs as $gr)
+                <option value="{{ $gr->id }}" @selected((string) old('erp_goods_receipt_id', $paymentAdviceDetail->erp_goods_receipt_id) === (string) $gr->id)>{{ $gr->do_no }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="mb-1">
+            <label class="form-label fw-bold">Remark</label>
+            <textarea name="remark" class="form-control" rows="2">{{ old('remark', $paymentAdviceDetail->remark) }}</textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-warning btn-sm" id="btnSaveTermin"><i class="bx bx-save me-1"></i>Simpan Perubahan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+  // Amount above the limit: red and Save disabled.
+  document.addEventListener('DOMContentLoaded', function () {
+    const amt = document.getElementById('editTerminAmount');
+    const btn = document.getElementById('btnSaveTermin');
+    const max = {{ $maxTermin }};
+    function check() {
+      const v = parseFloat(amt.value) || 0;
+      const bad = v > max + 0.005 || v < 1;
+      amt.classList.toggle('is-invalid', bad);
+      btn.disabled = bad;
+    }
+    amt.addEventListener('input', check);
+    check();
+    if (location.hash === '#edit' && window.bootstrap) {
+      new bootstrap.Modal(document.getElementById('editTerminModal')).show();
+    }
+  });
+</script>
+@endif
+
 <div class="modal fade" id="submitApprovalModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 shadow">
