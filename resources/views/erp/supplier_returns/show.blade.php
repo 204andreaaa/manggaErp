@@ -89,7 +89,7 @@
         <div class="modal-header"><h5 class="modal-title">Approve Retur {{ $return->return_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <p class="small mb-2">Setelah di-approve: stok gudang berkurang, qty diterima di PO turun
-            @if($return->follow_up === 'reduce_po'), <strong>qty dan nilai PO ikut dikurangi</strong> (termin menyesuaikan; kalau sudah lebih bayar, selisihnya jadi Saldo Supplier)@else, dan supplier mengirim barang pengganti lewat GR baru@endif.</p>
+            @if($return->follow_up === 'reduce_po'), <strong>qty dan nilai PO ikut dikurangi</strong> (termin menyesuaikan; kalau sudah lebih bayar, selisihnya jadi Saldo Supplier)@else, dan supplier mengirim barang pengganti lewat GR baru{{ '' }}@endif.</p>
           <label class="form-label small">Catatan (opsional)</label>
           <textarea name="note" class="form-control" rows="2"></textarea>
         </div>

@@ -72,9 +72,13 @@ class ProductCatalogTest extends ErpTestCase
             'is_active' => 1,
         ], 'tenant');
 
-        // Typed codes are upper-cased.
+        // A typed code is ignored: the system always makes the next one.
         $this->postJson(route('erp.products.store'), ['product_code' => 'abc-1', 'name' => 'X', 'buying_price' => 1])->assertOk();
-        $this->assertDatabaseHas('erp_products', ['product_code' => 'ABC-1'], 'tenant');
+        $this->assertDatabaseHas('erp_products', ['product_code' => 'EPRD-002', 'name' => 'X'], 'tenant');
+        $this->assertDatabaseMissing('erp_products', ['product_code' => 'ABC-1'], 'tenant');
+
+        $this->get(route('erp.products.index'))->assertOk()
+            ->assertSee('Dibuat otomatis oleh sistem saat disimpan dan tidak bisa diubah.');
     }
 
     public function test_export_lists_products_with_uom_brand_and_price(): void
@@ -96,8 +100,6 @@ class ProductCatalogTest extends ErpTestCase
         $this->actingInProject($this->makeUser('superadmin'));
         $this->product(['product_code' => 'EPRD-001']);
 
-        $this->postJson(route('erp.products.store'), ['product_code' => 'eprd-001', 'name' => 'Dup', 'buying_price' => 1])
-            ->assertStatus(422)->assertJsonValidationErrors('product_code');
         $this->postJson(route('erp.products.store'), ['name' => 'Bad uom', 'buying_price' => 1, 'uom_id' => 999999])
             ->assertStatus(422)->assertJsonValidationErrors('uom_id');
         $this->postJson(route('erp.products.store'), ['buying_price' => -5])
@@ -112,8 +114,10 @@ class ProductCatalogTest extends ErpTestCase
         $product = $this->product(['product_code' => 'EPRD-001']);
         $this->product(['product_code' => 'EPRD-002']);
 
+        // the code cannot be changed: a sent code is ignored
         $this->putJson(route('erp.products.update', $product), ['product_code' => 'EPRD-002', 'name' => 'X', 'buying_price' => 1])
-            ->assertStatus(422)->assertJsonValidationErrors('product_code');
+            ->assertOk();
+        $this->assertSame('EPRD-001', $product->fresh()->product_code);
 
         // is_active is a checkbox on edit: leaving it out deactivates.
         $this->putJson(route('erp.products.update', $product), ['product_code' => '', 'name' => 'Cement 40kg', 'buying_price' => 60000])
@@ -123,9 +127,10 @@ class ProductCatalogTest extends ErpTestCase
         $this->deleteJson(route('erp.products.destroy', $product))->assertOk();
         $this->assertSoftDeleted('erp_products', ['id' => $product->id], 'tenant');
 
-        $this->postJson(route('erp.products.store'), ['product_code' => 'EPRD-001', 'name' => 'Reused', 'buying_price' => 1])->assertOk();
-        // ...but the generated code never reuses a deleted one.
+        // the generated code never reuses a deleted one
         $this->getJson(route('erp.products.next_code'))->assertJson(['next_code' => 'EPRD-003']);
+        $this->postJson(route('erp.products.store'), ['name' => 'Next', 'buying_price' => 1])->assertOk();
+        $this->assertDatabaseHas('erp_products', ['product_code' => 'EPRD-003', 'name' => 'Next'], 'tenant');
     }
 
     public function test_image_upload_is_saved_and_replaced(): void

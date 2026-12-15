@@ -55,6 +55,30 @@ class SupplierTest extends ErpTestCase
         $this->assertSame(1, ErpSupplier::count());
     }
 
+    public function test_the_add_form_saves_a_contact_person(): void
+    {
+        $this->actingInProject($this->makeUser('superadmin'));
+        $this->get(route('erp.suppliers.index'))->assertOk()->assertSee('Contact Person')->assertSee('name="contact_name"', false);
+
+        $this->postJson(route('erp.suppliers.store'), ['name' => 'PT A', 'contact_title' => 'Sales'])
+            ->assertStatus(422)->assertJsonValidationErrors(['contact_name' => 'Nama contact person wajib diisi bila jabatan, email atau telepon kontak diisi.']);
+        $this->postJson(route('erp.suppliers.store'), ['name' => 'PT A', 'contact_name' => 'Susi', 'contact_email' => 'bukan-email'])
+            ->assertStatus(422)->assertJsonValidationErrors('contact_email');
+        $this->assertSame(0, ErpSupplier::count());
+
+        $this->postJson(route('erp.suppliers.store'), [
+            'name' => 'PT A', 'contact_name' => 'Susi', 'contact_title' => 'Sales', 'contact_email' => 'susi@a.co', 'contact_phone' => '0812',
+        ])->assertOk();
+        $supplier = ErpSupplier::sole();
+        $this->assertSame([['Susi', 'Sales', 'susi@a.co', '0812']],
+            $supplier->contacts->map(fn ($c) => [$c->contact_name, $c->title, $c->email, $c->phone])->all());
+        $this->get(route('erp.suppliers.show', $supplier))->assertOk()->assertSee('Susi');
+
+        // no contact typed: the supplier alone
+        $this->postJson(route('erp.suppliers.store'), ['name' => 'PT B'])->assertOk();
+        $this->assertSame(0, ErpSupplier::where('name', 'PT B')->sole()->contacts()->count());
+    }
+
     public function test_update_and_delete(): void
     {
         $this->actingInProject($this->makeUser('superadmin'));

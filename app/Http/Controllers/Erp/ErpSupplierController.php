@@ -10,6 +10,7 @@ use App\Models\Erp\ErpSupplierAttachment;
 use App\Models\Erp\ErpPaymentTerm;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ErpSupplierController extends Controller
@@ -154,9 +155,28 @@ class ErpSupplierController extends Controller
             'payment_terms_id'=> ['nullable','exists:erp_payment_terms,id'],
             'fax'           => ['nullable','max:50'],
             'website'       => ['nullable','max:150'],
+            // optional contact person from the Add form
+            'contact_name'  => ['nullable','required_with:contact_title,contact_email,contact_phone','string','max:150'],
+            'contact_title' => ['nullable','string','max:100'],
+            'contact_email' => ['nullable','email','max:100'],
+            'contact_phone' => ['nullable','string','max:50'],
+        ], [
+            'contact_name.required_with' => 'Nama contact person wajib diisi bila jabatan, email atau telepon kontak diisi.',
         ]);
 
-        $supplier = ErpSupplier::create($request->all());
+        $supplier = DB::connection('tenant')->transaction(function () use ($request) {
+            $supplier = ErpSupplier::create($request->except(['contact_name', 'contact_title', 'contact_email', 'contact_phone']));
+            if (filled($request->input('contact_name'))) {
+                $supplier->contacts()->create([
+                    'contact_name' => $request->input('contact_name'),
+                    'title' => $request->input('contact_title'),
+                    'email' => $request->input('contact_email'),
+                    'phone' => $request->input('contact_phone'),
+                ]);
+            }
+
+            return $supplier;
+        });
 
         NotificationHelper::pushLive('supplier', $supplier->id, 'created');
 

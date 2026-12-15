@@ -66,14 +66,14 @@ class StockLevelTest extends PurchaseOrderTestCase
     {
         $this->actingInProject($this->makeUser('superadmin'));
 
-        $this->postJson(route('erp.products.store'), ['product_code' => 'PRD-X', 'name' => 'Kabel', 'buying_price' => 1, 'min_stock' => 2.5])->assertOk();
-        $product = ErpProduct::where('product_code', 'PRD-X')->sole();
+        $this->postJson(route('erp.products.store'), ['name' => 'Kabel', 'buying_price' => 1, 'min_stock' => 2.5])->assertOk();
+        $product = ErpProduct::where('name', 'Kabel')->sole();
         $this->assertSame(2.5, $product->min_stock);
 
-        $this->putJson(route('erp.products.update', $product->id), ['product_code' => 'PRD-X', 'name' => 'Kabel', 'buying_price' => 1, 'min_stock' => ''])->assertOk();
+        $this->putJson(route('erp.products.update', $product->id), ['name' => 'Kabel', 'buying_price' => 1, 'min_stock' => ''])->assertOk();
         $this->assertNull($product->fresh()->min_stock);
 
-        $this->postJson(route('erp.products.store'), ['product_code' => 'PRD-Y', 'name' => 'Y', 'buying_price' => 1, 'min_stock' => -1])
+        $this->postJson(route('erp.products.store'), ['name' => 'Y', 'buying_price' => 1, 'min_stock' => -1])
             ->assertStatus(422)->assertJsonValidationErrors('min_stock');
     }
 }

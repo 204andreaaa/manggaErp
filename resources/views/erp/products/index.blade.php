@@ -218,13 +218,14 @@
 
             <div class="mb-3">
               <label class="form-label fw-semibold small text-uppercase text-muted">Product Code</label>
-              <input name="product_code" class="form-control" value="{{ $nextProductCode }}" placeholder="Auto-generated e.g. EPRD-001">
-              <div class="form-text">Leave empty to auto-generate</div>
+              <input name="product_code" class="form-control bg-light" value="{{ $nextProductCode }}" readonly tabindex="-1">
+              <div class="form-text">Dibuat otomatis oleh sistem saat disimpan dan tidak bisa diubah. Kode dari supplier / pabrik isi di Part Number.</div>
             </div>
 
             <div class="mb-3">
               <label class="form-label fw-semibold small text-uppercase text-muted">Part Number</label>
               <input name="part_number" class="form-control" placeholder="e.g. PN-9988">
+              <div class="form-text">Nomor barang dari pabrik / supplier (opsional, boleh diubah).</div>
             </div>
 
             <div class="mb-3">
@@ -391,7 +392,8 @@
 
             <div class="mb-3">
               <label class="form-label fw-semibold small text-uppercase text-muted">Product Code</label>
-              <input name="product_code" id="edit_product_code" class="form-control" required>
+              <input name="product_code" id="edit_product_code" class="form-control bg-light" readonly tabindex="-1">
+              <div class="form-text">Kode produk tidak bisa diubah (dipakai di RF, PO, GR dan stok).</div>
             </div>
 
             <div class="mb-3">

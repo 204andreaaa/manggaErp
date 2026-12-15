@@ -198,9 +198,8 @@ class ErpProductController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('products.create'), 403);
 
-        $code = strtoupper(trim((string)$request->input('product_code', '')));
-        if ($code === '') $code = $this->generateNextCode();
-        $request->merge(['product_code' => $code]);
+        // The product code is always made by the system and never typed: RF/PO lines and stock refer to it.
+        $request->merge(['product_code' => $this->generateNextCode()]);
 
         foreach (['uom_id', 'product_family_id', 'product_type_id', 'brand_id', 'product_model_id', 'currency_id'] as $fk) {
             if ($request->input($fk) === '' || $request->input($fk) === 'null' || $request->input($fk) === 'undefined') {
@@ -252,9 +251,8 @@ class ErpProductController extends Controller
         abort_unless(auth()->user()->hasPermission('products.update'), 403);
         $product = ErpProduct::findOrFail($id);
 
-        $code = strtoupper(trim((string)$request->input('product_code', '')));
-        if ($code === '') $code = $product->product_code;
-        $request->merge(['product_code' => $code]);
+        // The code cannot be changed (RF/PO lines and stock refer to it).
+        $request->merge(['product_code' => $product->product_code]);
 
         foreach (['uom_id', 'product_family_id', 'product_type_id', 'brand_id', 'product_model_id', 'currency_id'] as $fk) {
             if ($request->input($fk) === '' || $request->input($fk) === 'null' || $request->input($fk) === 'undefined') {

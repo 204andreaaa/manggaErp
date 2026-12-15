@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.36 |
+| **Versi PRD** | 1.37 |
 | **Terakhir diperbarui** | 2026-11-30 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -360,6 +360,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Approval (satu langkah):** user/role di Approval Config jenis `supplier_return_approval`; bila tidak dikonfigurasi, yang punya `supplier_returns.approve` (Head of Logistic); superadmin selalu bisa.
 - **Efek approve:** stok baris produk + gudang GR + supplier PO berkurang (hanya produk fisik; ditolak bila stok tinggal kurang, misalnya barangnya sudah dikeluarkan lewat Barang Keluar); qty diterima baris PO turun; flag GR PO dihitung ulang (PO Completed bisa kembali Approved); item RF yang belum terpenuhi → Ordered.
 - **Akses default:** Head of Logistic view/create/approve/delete; Logistik view/create; Procurement, Finance, CEO view.
+- Setelah disimpan, user diarahkan ke **halaman detail retur** (nomor, status, lampiran, barang; tombol Approve / Reject / Hapus sesuai hak). Sampai v1.36 halaman ini error (salah tulis Blade), jadi simpan retur tampak gagal walau datanya tersimpan.
 
 ### 5.6 Pengeluaran Departemen
 **Tujuan:** mencatat (bukan membatasi) pengeluaran RF/PO Non Project per departemen.
@@ -775,12 +776,12 @@ Semua master data di tabel bawah ini **per perusahaan**. Jenis Biaya ([§10.1](#
 
 | Master | Field utama | Aturan |
 |---|---|---|
-| Produk | Kode (otomatis `EPRD-001` bila kosong), part number, nama, gambar (maks 3 MB), deskripsi, UOM, family, type, brand, model, mata uang, harga beli, fisik/jasa, **Min. Stok** (opsional, ≥ 0, dalam UOM produk; dipakai status *Low Stock* di halaman stok), aktif | Kode unik di antara produk aktif; hapus = soft delete. Ada riwayat harga dari PO Approved (grafik, min/max, tren) dan export CSV |
+| Produk | Kode (**selalu dibuat sistem** `EPRD-001`, tidak bisa diketik atau diubah, karena baris RF/PO, GR, stok dan retur menunjuk kode ini), part number (nomor barang dari pabrik / supplier, opsional, boleh diubah), nama, gambar (maks 3 MB), deskripsi, UOM, family, type, brand, model, mata uang, harga beli, fisik/jasa, **Min. Stok** (opsional, ≥ 0, dalam UOM produk; dipakai status *Low Stock* di halaman stok), aktif | Kode unik di antara produk aktif dan tidak pernah memakai ulang kode produk yang dihapus; hapus = soft delete. Ada riwayat harga dari PO Approved (grafik, min/max, tren) dan export CSV |
 | Product Family / Type / Brand / Model | Nama (unik), deskripsi | Hapus permanen; produk terkait menjadi kosong. Izin ikut `products.*` |
 | UOM | Nama (unik), deskripsi | Sama |
 | Mata uang | Kode (unik), nama, simbol | Sama |
 | Payment Terms | Lihat [§6.1](#61-payment-terms-top) | |
-| Supplier | Kode (otomatis `SUP-001`), nama, klasifikasi, industri, produk/jasa, payment terms, alamat, telepon, fax, website, bank, rekening, catatan; kontak (nama, jabatan, email, telepon); lampiran (jpg/png/pdf maks 10 MB) | Halaman detail menampilkan jumlah PO |
+| Supplier | Kode (otomatis `SUP-001`), nama, klasifikasi, industri, produk/jasa, payment terms, alamat, telepon, fax, website, bank, rekening, catatan; kontak (nama, jabatan, email, telepon; satu contact person bisa langsung diisi di form **Add Supplier** (opsional, nama wajib bila jabatan/email/telepon diisi), kontak lain ditambah di halaman detail); lampiran (jpg/png/pdf maks 10 MB) | Halaman detail menampilkan jumlah PO |
 | Gudang | Kode (otomatis `WH001`), nama, tipe, alamat, telepon, tanggal stock take, koordinat, kapasitas, nilai, aktif | Hanya gudang aktif yang muncul di PO dan filter stok |
 | Customer | Lihat [§10.2](#102-customer) | |
 
@@ -981,7 +982,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-14: **529 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-15: **530 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -1002,6 +1003,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-15 | 1.37 | **Temuan checklist.** Halaman detail Retur ke Supplier tidak lagi error (simpan retur tampak gagal padahal tersimpan). Kode produk selalu dibuat sistem dan tidak bisa diubah (form Add/Edit hanya menampilkannya); part number untuk nomor dari pabrik/supplier. Form Add Supplier punya isian Contact Person (opsional). |
 | 2026-12-14 | 1.36 | **Revisi RF (unlock) dan form PO bertab.** Unlock RF wajib alasan dan tidak lagi menghapus approval: riwayat tetap, ajukan ulang = putaran baru dari level 1, dicatat sebagai Revisi N (isi sebelum/sesudah, riwayat di halaman RF). Unlock ditolak bila PO RF itu sudah ada GR/pembayaran; RF tanpa PO: PR dibatalkan (status Cancelled, tetap tercatat) lalu PR baru setelah approve; RF dengan PO aktif: PO jalan terus, PR tambahan untuk qty yang belum masuk PR. Baris RF yang sudah di PR/PO tidak bisa dihapus (sebelumnya ikut menghapus baris PR/PO), qty tidak boleh di bawah qty PO aktif. PO hanya dari RF Approved dan PR aktif. Form PO: Simpan menunjukkan tab dan isian yang belum lengkap. |
 | 2026-12-13 | 1.35 | **Edit termin:** termin Draft/Rejected yang belum dibayar bisa diedit di tempat (nominal, jenis, metode, GR, remark), nominal dibatasi total PA dikurangi termin lain; nomor dan urutan termin tetap. Halaman termin kini menampilkan pesan validasi (mis. bukti bayar wajib) yang sebelumnya tidak terlihat. |
 | 2026-12-13 | 1.34 | **Notifikasi per PT dan perbaikan termin.** Notifikasi tersimpan mencatat PT-nya (kolom `project_id`, migrasi master); lonceng, tandai dibaca dan pembaruan langsung hanya untuk PT yang dibuka (sebelumnya notifikasi PT lain ikut tampil, dan "tandai dibaca" berdasarkan nomor dokumen bisa mengenai dokumen PT lain). Termin: **bukti pembayaran wajib** saat Mark as Paid (kecuali seluruhnya ditutup Saldo Supplier); tombol Mark as Paid mengikuti izin `mark_paid` (sebelumnya hanya role finance, CEO tidak melihatnya); termin Cancelled tidak lagi mengunci antrean termin berikutnya dan tidak dihitung sebagai teralokasi; termin yang sedang diajukan tidak bisa dihapus; tabel termin menampilkan Paid dan Cancelled; tambah termin / PA manual tanpa remark tidak lagi gagal; Unlock PO memeriksa termin dibayar lewat tanggal bayar (sebelumnya memakai kolom yang tidak ada). |

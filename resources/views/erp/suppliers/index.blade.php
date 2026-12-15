@@ -168,6 +168,30 @@
                         </div>
                     </div>
 
+                    {{-- Contact person: on Add only; more contacts are managed on the supplier page --}}
+                    <div id="supplierContactBlock" class="border rounded p-3 mt-3">
+                        <h6 class="fw-bold mb-1"><i class="bx bx-user me-1 text-primary"></i>Contact Person</h6>
+                        <div class="small text-muted mb-2">Opsional. Kontak lain bisa ditambah di halaman detail supplier (New Contact).</div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Contact Name</label>
+                                <input name="contact_name" id="contact_name" class="form-control" placeholder="e.g. Susi">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Title / Jabatan</label>
+                                <input name="contact_title" id="contact_title" class="form-control" placeholder="e.g. Sales Manager">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Email</label>
+                                <input type="email" name="contact_email" id="contact_email" class="form-control" placeholder="nama@supplier.com">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Phone</label>
+                                <input name="contact_phone" id="contact_phone" class="form-control" placeholder="08xx">
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="mt-4 d-flex gap-2 justify-content-end">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-primary text-white" id="btnSubmit">Submit</button>
@@ -255,6 +279,7 @@ $(function () {
         $('#btnSubmit').text('Submit');
         $('#formSupplier input:not([type="hidden"]), #formSupplier select, #formSupplier textarea').val('');
         $('#classification').val('Unclassified');
+        $('#supplierContactBlock').removeClass('d-none').find('input').prop('disabled', false);
 
         $.get(nextCodeUrl, function(res){
             $('#supplier_code').val(res?.next_code || '');
@@ -296,6 +321,7 @@ $(function () {
         $('#formSupplier').attr('action', baseUrl + '/' + d.id);
         $('#method').val('PUT');
         $('#btnSubmit').text('Update');
+        $('#supplierContactBlock').addClass('d-none').find('input').prop('disabled', true);
 
         $('#supplier_code').val(d.supplier_code);
         $('#name').val(d.name);

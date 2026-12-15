@@ -64,6 +64,11 @@ class SupplierReturnTest extends PurchaseOrderTestCase
         $this->assertSame('Recorded', $return->status);
         $this->assertMatchesRegularExpression('/^RS-\d{4}-\d{2}-00001$/', $return->return_no);
         $this->assertEquals(10, ErpStock::sole()->qty_on_hand, 'stock moves only after approval');
+        // the page the save redirects to opens (it had a Blade error), for the recorder and the approver
+        $this->get(route('erp.supplier-returns.show', $return))->assertOk()->assertSee($return->return_no)->assertDontSee('Approve Retur');
+        $this->actingInProject($this->headLogistic)->get(route('erp.supplier-returns.show', $return))->assertOk()
+            ->assertSee('Approve Retur')->assertSee('supplier mengirim barang pengganti lewat GR baru.');
+        $this->actingInProject($this->logistik);
         // a second return cannot take more than what is left (pending returns count)
         $this->recordReturn($this->logistik, 8)->assertSessionHasErrors('items.0.qty');
 
