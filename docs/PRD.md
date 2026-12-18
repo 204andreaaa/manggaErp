@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.38 |
+| **Versi PRD** | 1.39 |
 | **Terakhir diperbarui** | 2026-12-18 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -330,7 +330,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Hapus GR:** superadmin, **hanya GR yang masih Recorded** (belum diverifikasi). GR Received tetap tercatat dan tidak bisa dihapus (tombol tidak muncul). Setelah GR Recorded dihapus: flag GR PO dihitung ulang; PO Completed hanya turun ke Approved bila tidak lagi diterima penuh dan lunas.
 - **Cetak GR** tersedia; kopnya dari identitas PT perusahaan aktif.
 - **Retur:** GR Received punya tombol **Retur ke Supplier** (`supplier_returns.create`); tabel barang GR menampilkan kolom **Diretur**, **pengganti** (yang sudah diterima) dan qty bersih = diterima − diretur + pengganti (lihat §5.5.2). Qty diterima PO = diterima di semua GR (termasuk penerimaan pengganti) − retur yang sudah di-approve.
-- **Penerimaan pengganti di daftar GR PO:** ditampilkan menjorok di bawah GR asalnya ("↳ GR-… Pengganti retur RS-…"), bukan sebagai GR terpisah.
+- **Daftar GR di PO (tab Goods Receipts):** nomor GR adalah link ke halaman GR (tidak ada kolom tombol View). Penerimaan pengganti ditampilkan menjorok di bawah GR asalnya ("↳ GR-… Pengganti retur RS-…"), bukan sebagai GR terpisah.
 
 ### 5.5 Stok
 - Stok disimpan per **produk + gudang + supplier**.
@@ -1010,6 +1010,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-18 | 1.39 | Tab Goods Receipts di halaman PO: kolom tombol View dihapus, nomor GR langsung bisa diklik untuk membuka GR. |
 | 2026-12-18 | 1.38 | **Barang pengganti retur dicatat di GR asal.** Retur Ganti barang yang di-approve tidak lagi diterima lewat GR baru: di halaman GR asal ada bagian Retur & Barang Pengganti dengan tombol Catat Barang Pengganti (tanggal, surat jalan, qty, boleh sebagian) dan Terima Barang oleh verifikator GR (stok masuk). GR baru dari PO hanya untuk barang yang belum pernah dikirim; sisa yang berupa pengganti tidak bisa diambil di sana. Daftar GR di PO menampilkan penerimaan pengganti di bawah GR asalnya; kolom Diretur di GR menampilkan pengganti dan qty bersih. Migrasi tenant: kolom `parent_gr_id`, `erp_supplier_return_id` di GR dan `replacement_legacy` di retur (retur Ganti barang lama ditandai selesai). |
 | 2026-12-15 | 1.37 | **Temuan checklist.** Halaman detail Retur ke Supplier tidak lagi error (simpan retur tampak gagal padahal tersimpan). Kode produk selalu dibuat sistem dan tidak bisa diubah (form Add/Edit hanya menampilkannya); part number untuk nomor dari pabrik/supplier. Form Add Supplier punya isian Contact Person (opsional). |
 | 2026-12-14 | 1.36 | **Revisi RF (unlock) dan form PO bertab.** Unlock RF wajib alasan dan tidak lagi menghapus approval: riwayat tetap, ajukan ulang = putaran baru dari level 1, dicatat sebagai Revisi N (isi sebelum/sesudah, riwayat di halaman RF). Unlock ditolak bila PO RF itu sudah ada GR/pembayaran; RF tanpa PO: PR dibatalkan (status Cancelled, tetap tercatat) lalu PR baru setelah approve; RF dengan PO aktif: PO jalan terus, PR tambahan untuk qty yang belum masuk PR. Baris RF yang sudah di PR/PO tidak bisa dihapus (sebelumnya ikut menghapus baris PR/PO), qty tidak boleh di bawah qty PO aktif. PO hanya dari RF Approved dan PR aktif. Form PO: Simpan menunjukkan tab dan isian yang belum lengkap. |

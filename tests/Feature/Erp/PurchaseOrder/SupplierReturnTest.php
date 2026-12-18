@@ -132,7 +132,8 @@ class SupplierReturnTest extends PurchaseOrderTestCase
 
         // the PO lists the replacement receipts under the original GR
         $this->get(route('erp.purchase-orders.show', $this->po))->assertOk()
-            ->assertSeeInOrder([$this->gr->do_no, $first->do_no, 'Pengganti retur '.$return->return_no]);
+            ->assertSeeInOrder([$this->gr->do_no, $first->do_no, 'Pengganti retur '.$return->return_no])
+            ->assertSee('href="'.route('erp.goods-receipts.show', $first).'"', false)->assertDontSee('>View</a>', false);
     }
 
     public function test_a_new_gr_takes_only_goods_never_delivered_while_a_replacement_is_owed(): void

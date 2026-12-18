@@ -816,7 +816,6 @@
           <table class="table table-hover align-middle mb-0">
             <thead class="bg-light">
               <tr class="text-uppercase small fw-bold text-muted">
-                <th>Action</th>
                 <th>GR / DO No</th>
                 <th>Record Type</th>
                 <th>Date</th>
@@ -834,15 +833,13 @@
               @endphp
               @forelse($grRows as $gr)
                 <tr class="{{ $gr->parent_gr_id ? 'table-light' : '' }}">
-                  <td>
-                    <a href="{{ route('erp.goods-receipts.show', $gr) }}" class="btn btn-xs btn-label-primary">View</a>
-                  </td>
-                  <td class="fw-bold text-primary">
+                  <td class="fw-bold">
+                    {{-- the GR number opens the GR --}}
                     @if($gr->parent_gr_id)
-                      <span class="ps-3 small">↳ {{ $gr->do_no }}</span>
+                      <span class="ps-3 small">↳ <a href="{{ route('erp.goods-receipts.show', $gr) }}" class="text-primary">{{ $gr->do_no }}</a></span>
                       <div class="ps-3 small fw-normal text-muted">Pengganti retur {{ $gr->supplierReturn?->return_no }}</div>
                     @else
-                      {{ $gr->do_no }}
+                      <a href="{{ route('erp.goods-receipts.show', $gr) }}" class="text-primary">{{ $gr->do_no }}</a>
                     @endif
                   </td>
                   <td>{{ $gr->record_type ?: 'Standard' }}</td>
@@ -854,7 +851,7 @@
                 </tr>
               @empty
                 <tr>
-                  <td colspan="8" class="text-center text-muted py-4">No Goods Receipts (DO) found for this Purchase Order.</td>
+                  <td colspan="7" class="text-center text-muted py-4">No Goods Receipts (DO) found for this Purchase Order.</td>
                 </tr>
               @endforelse
             </tbody>
