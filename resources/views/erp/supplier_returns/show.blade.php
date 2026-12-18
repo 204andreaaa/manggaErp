@@ -44,7 +44,23 @@
       <div class="col-md-3"><div class="small text-muted">Gudang</div>{{ $return->warehouse?->name ?? '-' }}</div>
       <div class="col-md-3"><div class="small text-muted">Tanggal</div>{{ $return->date?->format('d M Y') }}</div>
       <div class="col-md-3"><div class="small text-muted">Alasan</div>{{ $return->reason }}</div>
-      <div class="col-md-6"><div class="small text-muted">Tindak lanjut</div>{{ $return->followUpLabel() }}</div>
+      <div class="col-md-6"><div class="small text-muted">Tindak lanjut</div>{{ $return->followUpLabel() }}
+        @if($return->follow_up === 'replace' && $return->status === 'Returned')
+          @php $owedNow = \App\Services\SupplierReturns::replacementOwed($return); @endphp
+          <div class="small mt-1">
+            @if($return->replacement_legacy)
+              <span class="text-muted">Pengganti diterima lewat GR biasa (sebelum v1.38).</span>
+            @elseif($owedNow)
+              <span class="text-warning fw-semibold">Barang pengganti belum lengkap.</span>
+            @else
+              <span class="text-success fw-semibold">Barang pengganti sudah dicatat.</span>
+            @endif
+            @unless($return->replacement_legacy)
+              <a href="{{ route('erp.goods-receipts.show', $return->erp_goods_receipt_id) }}#retur-pengganti">Lihat di GR asal</a>
+            @endunless
+          </div>
+        @endif
+      </div>
       <div class="col-md-6"><div class="small text-muted">Catatan</div>{{ $return->notes ?: '-' }}</div>
       <div class="col-md-3"><div class="small text-muted">Dibuat oleh</div>{{ $return->owner?->name ?? '-' }}</div>
       <div class="col-md-3"><div class="small text-muted">Lampiran</div>
@@ -89,7 +105,7 @@
         <div class="modal-header"><h5 class="modal-title">Approve Retur {{ $return->return_no }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">
           <p class="small mb-2">Setelah di-approve: stok gudang berkurang, qty diterima di PO turun
-            @if($return->follow_up === 'reduce_po'), <strong>qty dan nilai PO ikut dikurangi</strong> (termin menyesuaikan; kalau sudah lebih bayar, selisihnya jadi Saldo Supplier)@else, dan supplier mengirim barang pengganti lewat GR baru{{ '' }}@endif.</p>
+            @if($return->follow_up === 'reduce_po'), <strong>qty dan nilai PO ikut dikurangi</strong> (termin menyesuaikan; kalau sudah lebih bayar, selisihnya jadi Saldo Supplier)@else, dan barang pengganti dari supplier dicatat di GR asal lewat "Catat Barang Pengganti"{{ '' }}@endif.</p>
           <label class="form-label small">Catatan (opsional)</label>
           <textarea name="note" class="form-control" rows="2"></textarea>
         </div>

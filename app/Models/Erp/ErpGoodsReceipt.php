@@ -51,6 +51,29 @@ class ErpGoodsReceipt extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
+    /** The GR a replacement receipt (barang pengganti retur) belongs under. */
+    public function parentGr()
+    {
+        return $this->belongsTo(ErpGoodsReceipt::class, 'parent_gr_id');
+    }
+
+    /** Replacement receipts recorded inside this GR. */
+    public function replacements()
+    {
+        return $this->hasMany(ErpGoodsReceipt::class, 'parent_gr_id');
+    }
+
+    /** The "Ganti barang" return a replacement receipt answers. */
+    public function supplierReturn()
+    {
+        return $this->belongsTo(ErpSupplierReturn::class, 'erp_supplier_return_id');
+    }
+
+    public function isReplacement(): bool
+    {
+        return (bool) $this->erp_supplier_return_id;
+    }
+
     public function getStatusAttribute($value)
     {
         if (empty($value) || strtolower($value) === 'draft') {

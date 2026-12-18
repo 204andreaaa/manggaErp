@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Erp\ErpGoodsReceipt;
 use App\Models\Erp\ErpGoodsReceiptItem;
 use App\Models\Erp\ErpPurchaseOrder;
+use App\Models\Erp\ErpSupplierReturn;
+use App\Services\SupplierReturns;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,7 +31,14 @@ class ErpGoodsReceiptController extends Controller
             return redirect()->back()->with('error', 'Hanya PO dengan status Approved yang dapat dibuatkan Goods Receipt.');
         }
 
-        return view('erp.goods_receipts.create', compact('purchaseOrder'));
+        // what is left may be only replacement goods, which are received inside the original GR
+        $newDelivery = $purchaseOrder->items->mapWithKeys(fn ($i) => [$i->id => SupplierReturns::newDeliveryQty($i)]);
+        $replacementOwed = $purchaseOrder->items->mapWithKeys(fn ($i) => [$i->id => SupplierReturns::replacementOwedOfPoItem((int) $i->id)]);
+        if ($newDelivery->sum() <= 0 && $replacementOwed->sum() > 0) {
+            return redirect()->back()->with('error', 'Sisa barang PO ini adalah barang pengganti retur. Catat lewat tombol "Catat Barang Pengganti" di GR asal (bagian Retur & Barang Pengganti).');
+        }
+
+        return view('erp.goods_receipts.create', compact('purchaseOrder', 'newDelivery', 'replacementOwed'));
     }
 
     public function store(Request $request, ErpPurchaseOrder $purchaseOrder)
@@ -97,11 +106,14 @@ class ErpGoodsReceiptController extends Controller
                     continue;
                 }
 
-                $maxRemaining = $poItem->remaining_qty;
-                if ($delQty > $maxRemaining || $recQty > $maxRemaining) {
+                // replacement goods of a return are not received here but inside the original GR
+                $maxRemaining = SupplierReturns::newDeliveryQty($poItem);
+                if ($delQty > $maxRemaining + 0.00001 || $recQty > $maxRemaining + 0.00001) {
                     DB::rollBack();
                     $prodName = $poItem->requestFormItem?->product_name ?: 'Barang';
-                    return redirect()->back()->withInput()->with('error', "Kuantitas penerimaan untuk {$prodName} ({$recQty}) melebihi sisa PO ({$maxRemaining}). Tidak dapat disimpan.");
+                    $owed = SupplierReturns::replacementOwedOfPoItem((int) $poItem->id);
+                    $hint = $owed > 0 ? ' Sisa '.$this->qty($owed).' adalah barang pengganti retur: catat di GR asal lewat "Catat Barang Pengganti".' : '';
+                    return redirect()->back()->withInput()->with('error', "Kuantitas penerimaan untuk {$prodName} ({$this->qty($recQty)}) melebihi sisa PO yang bisa diterima di GR baru ({$this->qty($maxRemaining)}). Tidak dapat disimpan.".$hint);
                 }
 
                 $gr->items()->create([
@@ -166,7 +178,21 @@ class ErpGoodsReceiptController extends Controller
 
         $users = \App\Models\User::all();
 
-        return view('erp.goods_receipts.show', compact('goodsReceipt', 'users'));
+        // Retur & Barang Pengganti: returns made from this GR and the replacement receipts inside it
+        $goodsReceipt->load(['parentGr', 'supplierReturn']);
+        $returns = ErpSupplierReturn::where('erp_goods_receipt_id', $goodsReceipt->id)
+            ->with(['items.purchaseOrderItem.requestFormItem', 'replacementReceipts.items', 'replacementReceipts.verifiedBy', 'replacementReceipts.owner'])
+            ->orderBy('id')->get();
+        $replacementOwed = $returns->mapWithKeys(fn ($r) => [$r->id => SupplierReturns::replacementOwed($r)]);
+        // replacement received back per line of this GR (verified receipts only), for the "bersih" figure
+        $replacedPerPoItem = [];
+        foreach ($returns as $r) {
+            foreach (SupplierReturns::replacedByPoItem($r, true) as $poItemId => $qty) {
+                $replacedPerPoItem[$poItemId] = ($replacedPerPoItem[$poItemId] ?? 0) + $qty;
+            }
+        }
+
+        return view('erp.goods_receipts.show', compact('goodsReceipt', 'users', 'returns', 'replacementOwed', 'replacedPerPoItem'));
     }
 
     public function print(ErpGoodsReceipt $goodsReceipt)
@@ -315,6 +341,102 @@ class ErpGoodsReceiptController extends Controller
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menghapus Goods Receipt: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Barang pengganti of an approved "Ganti barang" return, recorded inside the GR the goods
+     * were returned from. It is its own receipt (date, surat jalan, qty) linked to the return
+     * and the original GR, and goes through the same "Terima Barang" step before stock moves.
+     */
+    public function storeReplacement(Request $request, ErpSupplierReturn $supplierReturn)
+    {
+        abort_unless(auth()->user()->hasPermission('goods_receipts.create'), 403);
+
+        $parent = $supplierReturn->goodsReceipt;
+        $po = $supplierReturn->purchaseOrder;
+        if (!$parent || !$po || !in_array($po->status, ['Approved', 'Completed'], true)) {
+            return redirect()->back()->with('error', 'PO dari retur ini tidak aktif, barang pengganti tidak bisa dicatat.');
+        }
+
+        $data = $request->validate([
+            'date' => 'required|date',
+            'supplier_do_no' => 'nullable|string|max:100',
+            'remarks' => 'nullable|string|max:2000',
+            'items' => 'required|array',
+            'items.*.po_item_id' => 'required|integer',
+            'items.*.qty' => 'nullable|numeric|min:0',
+        ]);
+
+        return DB::connection('tenant')->transaction(function () use ($data, $supplierReturn, $parent, $po) {
+            $return = ErpSupplierReturn::whereKey($supplierReturn->id)->lockForUpdate()->firstOrFail();
+            $owed = SupplierReturns::replacementOwed($return);
+            if (!$owed) {
+                return redirect()->back()->with('error', "Retur {$return->return_no} tidak punya barang pengganti yang masih ditunggu.");
+            }
+
+            $lines = [];
+            $errors = [];
+            foreach ($data['items'] as $i => $row) {
+                $qty = (float) ($row['qty'] ?? 0);
+                if ($qty <= 0) {
+                    continue;
+                }
+                $poItemId = (int) $row['po_item_id'];
+                $poItem = $po->items()->whereKey($poItemId)->first();
+                $max = $owed[$poItemId] ?? 0;
+                if (!$poItem || $max <= 0) {
+                    $errors["items.$i.qty"] = 'Barang ini tidak ada di retur '.$return->return_no.'.';
+                    continue;
+                }
+                if ($qty > $max + 0.00001) {
+                    $errors["items.$i.qty"] = ($poItem->requestFormItem?->product_name ?? 'Barang').' pengganti maksimal '.$this->qty($max).'.';
+                    continue;
+                }
+                $lines[] = [$poItem, $qty];
+            }
+            if ($errors) {
+                throw \Illuminate\Validation\ValidationException::withMessages($errors);
+            }
+            if (!$lines) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['items' => 'Isi qty barang pengganti minimal satu barang.']);
+            }
+
+            $gr = new ErpGoodsReceipt();
+            $gr->do_no = $this->generateGrNo();
+            $gr->erp_purchase_order_id = $po->id;
+            $gr->parent_gr_id = $parent->id;
+            $gr->erp_supplier_return_id = $return->id;
+            $gr->supplier_id = $po->supplier_id;
+            $gr->warehouse_id = $parent->warehouse_id ?: $po->erp_warehouse_id;
+            $gr->date = $data['date'];
+            $gr->sending_contact = $parent->sending_contact;
+            $gr->receiving_contact = auth()->user()->name;
+            $gr->supplier_do_no = $data['supplier_do_no'] ?? null;
+            $gr->remarks = $data['remarks'] ?? "Barang pengganti retur {$return->return_no}";
+            $gr->owner_id = auth()->id();
+            $gr->status = 'Recorded';
+            $gr->save();
+
+            foreach ($lines as [$poItem, $qty]) {
+                $gr->items()->create([
+                    'do_detail_no' => $this->generateDoDetailNo(),
+                    'erp_purchase_order_item_id' => $poItem->id,
+                    'request_form_item_id' => $poItem->request_form_item_id,
+                    'delivered_qty' => $qty,
+                    'received_qty' => $qty,
+                    'remark' => "Pengganti retur {$return->return_no}",
+                ]);
+            }
+            $gr->update(['total_delivered_qty' => collect($lines)->sum(1), 'total_received_qty' => collect($lines)->sum(1)]);
+
+            return redirect()->route('erp.goods-receipts.show', $parent)
+                ->with('success', "Barang pengganti retur {$return->return_no} dicatat ({$gr->do_no}). Stok bertambah setelah diklik \"Terima Barang\".");
+        });
+    }
+
+    private function qty(float $qty): string
+    {
+        return rtrim(rtrim(number_format($qty, 2, ',', '.'), '0'), ',');
     }
 
     private function generateGrNo()

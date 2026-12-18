@@ -232,6 +232,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('supplier-returns/{supplierReturn}', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'show'])->name('supplier-returns.show');
         Route::post('supplier-returns/{supplierReturn}/approve', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'approve'])->name('supplier-returns.approve');
         Route::post('supplier-returns/{supplierReturn}/reject', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'reject'])->name('supplier-returns.reject');
+        Route::post('supplier-returns/{supplierReturn}/replacement', [\App\Http\Controllers\Erp\ErpGoodsReceiptController::class, 'storeReplacement'])->name('supplier-returns.replacement');
         Route::delete('supplier-returns/{supplierReturn}', [\App\Http\Controllers\Erp\ErpSupplierReturnController::class, 'destroy'])->name('supplier-returns.destroy');
         Route::get('supplier-credits', [\App\Http\Controllers\Erp\ErpSupplierCreditController::class, 'index'])->name('supplier-credits.index');
         Route::get('supplier-credits/{supplierCredit}', [\App\Http\Controllers\Erp\ErpSupplierCreditController::class, 'show'])->name('supplier-credits.show');

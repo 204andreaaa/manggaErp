@@ -172,8 +172,10 @@
       {{-- Goods Receipt Button (Only for Logistik / GA / Warehouse / Superadmin or goods_receipts.create permission) --}}
       @php
         $canCreateGr = auth()->user()->hasPermission('goods_receipts.create');
+        // what is left may be only replacement goods of a return, received inside the original GR
+        $hasNewDelivery = $purchaseOrder->items->contains(fn ($i) => \App\Services\SupplierReturns::newDeliveryQty($i) > 0);
       @endphp
-      @if(($purchaseOrder->status === 'Approved' || $purchaseOrder->status === 'Completed') && !$purchaseOrder->is_gr_completed && $canCreateGr)
+      @if(($purchaseOrder->status === 'Approved' || $purchaseOrder->status === 'Completed') && !$purchaseOrder->is_gr_completed && $canCreateGr && $hasNewDelivery)
         <a href="{{ route('erp.goods-receipts.create', $purchaseOrder) }}" class="btn btn-success btn-sm rounded-pill px-3">
           <i class="bx bx-package me-1"></i>Create Goods Receipt
         </a>
@@ -803,7 +805,7 @@
       <div class="tab-pane fade" id="tab-do" role="tabpanel">
         <div class="d-flex align-items-center justify-content-between mb-3">
           <h6 class="fw-bold mb-0 text-primary"><i class="bx bx-truck me-1"></i>Goods Receipt & Delivery Orders</h6>
-          @if(($purchaseOrder->status === 'Approved' || $purchaseOrder->status === 'Completed') && !$purchaseOrder->is_gr_completed && auth()->user()->hasPermission('goods_receipts.create'))
+          @if(($purchaseOrder->status === 'Approved' || $purchaseOrder->status === 'Completed') && !$purchaseOrder->is_gr_completed && auth()->user()->hasPermission('goods_receipts.create') && $hasNewDelivery)
             <a href="{{ route('erp.goods-receipts.create', $purchaseOrder) }}" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm">
               <i class="bx bx-plus me-1"></i>New Goods Receipt
             </a>
@@ -825,12 +827,24 @@
               </tr>
             </thead>
             <tbody>
-              @forelse($purchaseOrder->goodsReceipts as $gr)
-                <tr>
+              @php
+                // replacement receipts of a return are listed under the GR they belong to
+                $grRows = $purchaseOrder->goodsReceipts->whereNull('parent_gr_id')
+                    ->flatMap(fn ($g) => collect([$g])->merge($purchaseOrder->goodsReceipts->where('parent_gr_id', $g->id)));
+              @endphp
+              @forelse($grRows as $gr)
+                <tr class="{{ $gr->parent_gr_id ? 'table-light' : '' }}">
                   <td>
                     <a href="{{ route('erp.goods-receipts.show', $gr) }}" class="btn btn-xs btn-label-primary">View</a>
                   </td>
-                  <td class="fw-bold text-primary">{{ $gr->do_no }}</td>
+                  <td class="fw-bold text-primary">
+                    @if($gr->parent_gr_id)
+                      <span class="ps-3 small">↳ {{ $gr->do_no }}</span>
+                      <div class="ps-3 small fw-normal text-muted">Pengganti retur {{ $gr->supplierReturn?->return_no }}</div>
+                    @else
+                      {{ $gr->do_no }}
+                    @endif
+                  </td>
                   <td>{{ $gr->record_type ?: 'Standard' }}</td>
                   <td>{{ $gr->date ? \Carbon\Carbon::parse($gr->date)->format('Y/m/d') : '-' }}</td>
                   <td class="text-end fw-semibold">{{ number_format($gr->total_delivered_qty ?? $gr->items->sum('delivered_qty'), 2, ',', '.') }}</td>

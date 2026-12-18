@@ -47,6 +47,12 @@
     </div>
   @endif
 
+  @if($errors->any())
+    <div class="alert alert-danger shadow-sm border-0 mb-4" role="alert">
+      @foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach
+    </div>
+  @endif
+
   {{-- Page Title & Toolbar --}}
   <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
     <div>
@@ -91,6 +97,7 @@
         } else {
             $canVerifyGr = auth()->user()->hasPermission('goods_receipts.verify');
         }
+        $canVerifyAnyGr = $canVerifyGr; // same rule for the replacement receipts listed on this page
         $canVerifyGr = $canVerifyGr && $goodsReceipt->status !== 'Received';
 
         // With GR verification switched off, receiving is just "goods received" — no verification wording.
@@ -149,6 +156,18 @@
       @endif
     </div>
   </div>
+
+  @if($goodsReceipt->isReplacement())
+    <div class="alert alert-info border-0 shadow-sm mb-4">
+      <i class="bx bx-refresh me-1"></i>
+      Ini penerimaan <strong>barang pengganti</strong> untuk retur
+      <a href="{{ route('erp.supplier-returns.show', $goodsReceipt->erp_supplier_return_id) }}" class="fw-bold">{{ $goodsReceipt->supplierReturn?->return_no }}</a>,
+      tercatat di dalam GR asal
+      @if($goodsReceipt->parentGr)
+        <a href="{{ route('erp.goods-receipts.show', $goodsReceipt->parentGr) }}" class="fw-bold">{{ $goodsReceipt->parentGr->do_no }}</a>.
+      @endif
+    </div>
+  @endif
 
   @php
     $calcDelivered = $goodsReceipt->items->sum(function($i) {
@@ -371,10 +390,14 @@
                   <td class="text-end fw-bold text-success">
                     {{ number_format($recQty, 2, ',', '.') }}
                   </td>
-                  @php $returnedQty = \App\Models\Erp\ErpSupplierReturnItem::returnedOfGrItem((int) $item->id); @endphp
+                  @php
+                    $returnedQty = \App\Models\Erp\ErpSupplierReturnItem::returnedOfGrItem((int) $item->id);
+                    $replacedQty = (float) ($replacedPerPoItem[$item->erp_purchase_order_item_id] ?? 0);
+                  @endphp
                   <td class="text-end fw-bold {{ $returnedQty > 0 ? 'text-danger' : 'text-muted' }}">
                     {{ number_format($returnedQty, 2, ',', '.') }}
-                    @if($returnedQty > 0)<div class="small fw-normal text-muted">bersih {{ number_format(max(0, $recQty - $returnedQty), 2, ',', '.') }}</div>@endif
+                    @if($replacedQty > 0)<div class="small fw-semibold text-success">pengganti {{ number_format($replacedQty, 2, ',', '.') }}</div>@endif
+                    @if($returnedQty > 0)<div class="small fw-normal text-muted">bersih {{ number_format(max(0, $recQty - $returnedQty + $replacedQty), 2, ',', '.') }}</div>@endif
                   </td>
                   <td class="small text-muted">
                     {{ $item->remark ?: '-' }}
@@ -430,6 +453,143 @@
     </div>
 
   </div>
+
+  {{-- Retur & Barang Pengganti: returns from this GR; a "Ganti barang" replacement is received here --}}
+  @if($returns->isNotEmpty())
+    @php
+      $returnStatus = ['Recorded' => ['Menunggu approval', 'bg-label-warning'], 'Returned' => ['Diretur', 'bg-label-danger'], 'Rejected' => ['Ditolak', 'bg-label-secondary']];
+      $canRecordReplacement = auth()->user()->hasPermission('goods_receipts.create') && in_array($goodsReceipt->purchaseOrder?->status, ['Approved', 'Completed'], true);
+      $fmtQty = fn ($q) => number_format((float) $q, 2, ',', '.');
+    @endphp
+    <div class="card shadow-sm border-0 rounded-4 mb-4" id="retur-pengganti">
+      <div class="card-body">
+        <h6 class="fw-bold mb-1 text-primary"><i class="bx bx-undo me-1"></i>Retur &amp; Barang Pengganti</h6>
+        <p class="text-muted small mb-3">Barang pengganti dari retur "Ganti barang" dicatat di sini, tidak membuat GR baru di daftar PO. Stok bertambah setelah "Terima Barang".</p>
+
+        @foreach($returns as $ret)
+          @php
+            [$stLabel, $stClass] = $returnStatus[$ret->status] ?? [$ret->status, 'bg-label-secondary'];
+            $owed = $replacementOwed[$ret->id] ?? [];
+            $isReplace = $ret->follow_up === 'replace';
+            $returnedTotal = (float) $ret->items->sum('qty');
+            $replacedTotal = (float) $ret->replacementReceipts->flatMap->items->sum('received_qty');
+          @endphp
+          <div class="border rounded-3 p-3 mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+              <div>
+                <a href="{{ route('erp.supplier-returns.show', $ret) }}" class="fw-bold">{{ $ret->return_no }}</a>
+                <span class="badge {{ $stClass }} ms-1">{{ $stLabel }}</span>
+                <span class="badge bg-label-info ms-1">{{ $isReplace ? 'Ganti barang' : 'Kurangi PO' }}</span>
+                <div class="small text-muted mt-1">
+                  {{ $ret->date?->format('d/m/Y') }} · {{ $ret->reason }} ·
+                  @foreach($ret->items as $ri){{ $ri->purchaseOrderItem?->requestFormItem?->product_name ?? 'Barang' }} {{ $fmtQty($ri->qty) }}@if(!$loop->last), @endif @endforeach
+                </div>
+              </div>
+              <div class="text-end">
+                @if($isReplace && $ret->status === 'Returned')
+                  @if($ret->replacement_legacy)
+                    <span class="small text-muted">Pengganti diterima lewat GR biasa (sebelum v1.38)</span>
+                  @else
+                    <div class="small fw-semibold {{ $owed ? 'text-warning' : 'text-success' }}">Pengganti dicatat {{ $fmtQty($replacedTotal) }} / {{ $fmtQty($returnedTotal) }}</div>
+                    @if($owed && $canRecordReplacement)
+                      <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 mt-1" data-bs-toggle="modal" data-bs-target="#replacementModal{{ $ret->id }}">
+                        <i class="bx bx-package me-1"></i>Catat Barang Pengganti
+                      </button>
+                    @endif
+                  @endif
+                @elseif($isReplace && $ret->status === 'Recorded')
+                  <span class="small text-muted">Barang pengganti bisa dicatat setelah retur di-approve.</span>
+                @endif
+              </div>
+            </div>
+
+            @if($ret->replacementReceipts->isNotEmpty())
+              <div class="table-responsive mt-2">
+                <table class="table table-sm align-middle mb-0">
+                  <thead class="small text-muted"><tr><th>Penerimaan pengganti</th><th>Tanggal</th><th>Surat jalan</th><th class="text-end">Qty</th><th>Status</th><th></th></tr></thead>
+                  <tbody>
+                    @foreach($ret->replacementReceipts as $rep)
+                      <tr>
+                        <td>↳ <a href="{{ route('erp.goods-receipts.show', $rep) }}">{{ $rep->do_no }}</a></td>
+                        <td>{{ $rep->date ? \Carbon\Carbon::parse($rep->date)->format('d/m/Y') : '-' }}</td>
+                        <td>{{ $rep->supplier_do_no ?: '-' }}</td>
+                        <td class="text-end fw-semibold">{{ $fmtQty($rep->items->sum('received_qty')) }}</td>
+                        <td>
+                          @if($rep->status === 'Received')
+                            <span class="badge bg-label-success">Diterima</span>
+                            <span class="small text-muted">{{ $rep->verifiedBy?->name }}</span>
+                          @else
+                            <span class="badge bg-label-warning">Menunggu Terima Barang</span>
+                          @endif
+                        </td>
+                        <td class="text-end">
+                          @if($rep->status !== 'Received' && $canVerifyAnyGr)
+                            <form action="{{ route('erp.goods-receipts.receive', $rep) }}" method="POST" class="d-inline" onsubmit="return confirm('Terima barang pengganti ini? Stok akan bertambah.');">
+                              @csrf
+                              <button type="submit" class="btn btn-xs btn-success">Terima Barang</button>
+                            </form>
+                          @endif
+                        </td>
+                      </tr>
+                    @endforeach
+                  </tbody>
+                </table>
+              </div>
+            @endif
+          </div>
+
+          @if($owed && $canRecordReplacement && !$ret->replacement_legacy)
+            <div class="modal fade" id="replacementModal{{ $ret->id }}" tabindex="-1" aria-hidden="true">
+              <div class="modal-dialog modal-dialog-centered">
+                <form action="{{ route('erp.supplier-returns.replacement', $ret) }}" method="POST" class="modal-content shadow-lg border-0 rounded-4">
+                  @csrf
+                  <div class="modal-header border-bottom py-3">
+                    <h5 class="modal-title fw-bold"><i class="bx bx-package me-1"></i>Barang Pengganti {{ $ret->return_no }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                  </div>
+                  <div class="modal-body p-4">
+                    <div class="row g-3 mb-3">
+                      <div class="col-6">
+                        <label class="form-label fw-semibold">Tanggal datang <span class="text-danger">*</span></label>
+                        <input type="date" name="date" class="form-control" value="{{ now()->toDateString() }}" required>
+                      </div>
+                      <div class="col-6">
+                        <label class="form-label fw-semibold">No surat jalan supplier</label>
+                        <input type="text" name="supplier_do_no" class="form-control" maxlength="100" placeholder="opsional">
+                      </div>
+                    </div>
+                    <table class="table table-sm align-middle">
+                      <thead class="small text-muted"><tr><th>Barang</th><th class="text-end">Masih ditunggu</th><th class="text-end" style="width:120px">Qty datang</th></tr></thead>
+                      <tbody>
+                        @foreach($owed as $poItemId => $left)
+                          @php $line = $ret->items->firstWhere('erp_purchase_order_item_id', $poItemId); @endphp
+                          <tr>
+                            <td>
+                              {{ $line?->purchaseOrderItem?->requestFormItem?->product_name ?? 'Barang' }}
+                              <input type="hidden" name="items[{{ $loop->index }}][po_item_id]" value="{{ $poItemId }}">
+                            </td>
+                            <td class="text-end">{{ $fmtQty($left) }}</td>
+                            <td><input type="number" step="0.01" min="0" max="{{ $left }}" name="items[{{ $loop->index }}][qty]" value="{{ $left }}" class="form-control form-control-sm text-end"></td>
+                          </tr>
+                        @endforeach
+                      </tbody>
+                    </table>
+                    <p class="small text-muted mb-2">Boleh diisi sebagian bila pengganti datang bertahap; sisanya dicatat saat datang berikutnya.</p>
+                    <label class="form-label fw-semibold">Catatan</label>
+                    <textarea name="remarks" class="form-control" rows="2" placeholder="opsional"></textarea>
+                  </div>
+                  <div class="modal-footer border-top bg-light py-3">
+                    <button type="button" class="btn btn-label-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary px-4">Simpan</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          @endif
+        @endforeach
+      </div>
+    </div>
+  @endif
 
   {{-- Receive Modal (same rule as the receive endpoint) --}}
   @if($canVerifyGr)

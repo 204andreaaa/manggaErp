@@ -160,7 +160,7 @@ class ErpSupplierReturnController extends Controller
         if ($supplierReturn->follow_up === 'reduce_po') {
             $message .= ' Qty dan nilai PO ikut dikurangi (tercatat sebagai revisi PO).';
         } else {
-            $message .= ' Barang pengganti diterima lewat GR baru.';
+            $message .= ' Barang pengganti dicatat di GR asal lewat "Catat Barang Pengganti".';
         }
 
         return redirect()->route('erp.supplier-returns.show', $supplierReturn)->with('success', $message);

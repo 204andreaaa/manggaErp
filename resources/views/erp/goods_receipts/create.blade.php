@@ -126,7 +126,9 @@
                 $prodDesc = $rfItem?->product_description ?: ($item->remarks ?: '-');
                 $uomName = $rfItem?->erpProduct?->uom?->uom_name ?: ($rfItem?->erpProduct?->uom?->name ?: 'PCS');
                 $prevReceived = $item->received_qty;
-                $remaining = $item->remaining_qty;
+                // replacement goods of a return are received inside the original GR, not here
+                $owedReplacement = (float) ($replacementOwed[$item->id] ?? 0);
+                $remaining = (float) ($newDelivery[$item->id] ?? $item->remaining_qty);
               @endphp
               <tr>
                 <td>
@@ -139,10 +141,13 @@
                 <td class="text-end fw-semibold text-muted">{{ number_format($item->qty, 2, ',', '.') }}</td>
                 <td class="text-end fw-semibold text-info">{{ number_format($prevReceived, 2, ',', '.') }}</td>
                 <td class="text-end fw-bold text-primary">
-                  @if($remaining <= 0)
+                  @if($remaining <= 0 && $owedReplacement <= 0)
                     <span class="badge bg-label-success">Complete</span>
                   @else
                     {{ number_format($remaining, 2, ',', '.') }}
+                  @endif
+                  @if($owedReplacement > 0)
+                    <div class="small fw-normal text-warning">+ {{ number_format($owedReplacement, 2, ',', '.') }} pengganti retur (dicatat di GR asal)</div>
                   @endif
                 </td>
                 <td class="text-end">

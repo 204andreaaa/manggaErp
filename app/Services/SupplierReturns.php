@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Erp\ErpApprovalConfig;
 use App\Models\Erp\ErpGoodsReceiptItem;
 use App\Models\Erp\ErpPurchaseOrder;
+use App\Models\Erp\ErpPurchaseOrderItem;
 use App\Models\Erp\ErpPurchaseOrderRevision;
 use App\Models\Erp\ErpSupplierReturn;
 use App\Models\Erp\ErpSupplierReturnItem;
@@ -16,7 +17,8 @@ use Illuminate\Validation\ValidationException;
  * (the user / role set as "supplier_return_approval" in Approval Config, otherwise
  * supplier_returns.approve; superadmin always). Approving it:
  * - takes the goods out of stock (same product + warehouse + supplier row the GR filled),
- * - lowers the received qty of the PO line, so a replacement can be received with a new GR,
+ * - lowers the received qty of the PO line; with "Ganti barang" the replacement is then
+ *   received inside the original GR (a replacement receipt linked to the return),
  * - with "Kurangi PO", also lowers the PO line qty and the PO value (logged as a PO revision;
  *   termins follow and over-payment becomes Saldo Supplier).
  */
@@ -33,6 +35,59 @@ class SupplierReturns
             ->sum('qty');
 
         return max(0, (float) $grItem->received_qty - $taken);
+    }
+
+    /**
+     * Replacement still owed by the supplier on an approved "Ganti barang" return, per PO line:
+     * [po_item_id => qty]. Replacement receipts recorded but not yet verified already count,
+     * so the same goods cannot be recorded twice. Returns approved before replacement receipts
+     * existed (replacement_legacy) were replaced through ordinary GRs and owe nothing here.
+     */
+    public static function replacementOwed(ErpSupplierReturn $return): array
+    {
+        if ($return->follow_up !== 'replace' || $return->status !== 'Returned' || $return->replacement_legacy) {
+            return [];
+        }
+        $returned = $return->items()->get()->groupBy('erp_purchase_order_item_id')->map(fn ($lines) => (float) $lines->sum('qty'));
+        $replaced = self::replacedByPoItem($return);
+
+        $owed = [];
+        foreach ($returned as $poItemId => $qty) {
+            $left = round($qty - ($replaced[$poItemId] ?? 0), 4);
+            if ($left > 0.00001) {
+                $owed[(int) $poItemId] = $left;
+            }
+        }
+
+        return $owed;
+    }
+
+    /** Replacement qty recorded for a return per PO line (optionally only verified receipts). */
+    public static function replacedByPoItem(ErpSupplierReturn $return, bool $receivedOnly = false): array
+    {
+        return ErpGoodsReceiptItem::whereHas('goodsReceipt', fn ($q) => $q->where('erp_supplier_return_id', $return->id)
+                ->when($receivedOnly, fn ($q) => $q->where('status', 'Received')))
+            ->get()->groupBy('erp_purchase_order_item_id')
+            ->map(fn ($lines) => (float) $lines->sum('received_qty'))->all();
+    }
+
+    /** Replacement owed on one PO line across its approved "Ganti barang" returns. */
+    public static function replacementOwedOfPoItem(int $poItemId): float
+    {
+        return (float) ErpSupplierReturn::where('follow_up', 'replace')->where('status', 'Returned')->where('replacement_legacy', false)
+            ->whereHas('items', fn ($q) => $q->where('erp_purchase_order_item_id', $poItemId))
+            ->get()->sum(fn ($return) => self::replacementOwed($return)[$poItemId] ?? 0);
+    }
+
+    /**
+     * What an ordinary new GR may still receive on a PO line: the remaining qty less the
+     * replacement owed, because replacement goods are received inside the original GR.
+     */
+    public static function newDeliveryQty(ErpPurchaseOrderItem $poItem): float
+    {
+        $remaining = (float) $poItem->remaining_qty;
+
+        return max(0, round($remaining - min($remaining, self::replacementOwedOfPoItem((int) $poItem->id)), 4));
     }
 
     public static function canApprove(User $user): bool

@@ -21,11 +21,13 @@ class ErpSupplierReturn extends Model
     protected $fillable = [
         'return_no', 'erp_goods_receipt_id', 'erp_purchase_order_id', 'supplier_id', 'erp_warehouse_id', 'date',
         'reason', 'follow_up', 'notes', 'attachment', 'status', 'owner_id', 'approved_by_id', 'approved_at', 'approval_note',
+        'replacement_legacy',
     ];
 
     protected $casts = [
         'date' => 'date',
         'approved_at' => 'datetime',
+        'replacement_legacy' => 'boolean',
     ];
 
     public function items()
@@ -61,6 +63,12 @@ class ErpSupplierReturn extends Model
     public function approvedBy()
     {
         return $this->belongsTo(User::class, 'approved_by_id');
+    }
+
+    /** Receipts of the replacement goods ("Ganti barang"), recorded inside the original GR. */
+    public function replacementReceipts()
+    {
+        return $this->hasMany(ErpGoodsReceipt::class, 'erp_supplier_return_id');
     }
 
     public function followUpLabel(): string
