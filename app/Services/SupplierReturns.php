@@ -99,6 +99,26 @@ class SupplierReturns
             ->map(fn ($lines) => (float) $lines->sum('received_qty'))->all();
     }
 
+    /**
+     * Returns still owed a replacement on one PO line, oldest first: [[return, qty], ...].
+     * A delivery that brings replacement and new goods together fills these first.
+     */
+    public static function owedReturnsOfPoItem(int $poItemId): array
+    {
+        $owed = [];
+        $returns = ErpSupplierReturn::where('follow_up', 'replace')->where('status', 'Returned')->where('replacement_legacy', false)
+            ->whereHas('items', fn ($q) => $q->where('erp_purchase_order_item_id', $poItemId))
+            ->orderBy('approved_at')->orderBy('id')->get();
+        foreach ($returns as $return) {
+            $qty = self::replacementOwed($return)[$poItemId] ?? 0;
+            if ($qty > 0) {
+                $owed[] = [$return, $qty];
+            }
+        }
+
+        return $owed;
+    }
+
     /** Replacement owed on one PO line across its approved "Ganti barang" returns. */
     public static function replacementOwedOfPoItem(int $poItemId): float
     {

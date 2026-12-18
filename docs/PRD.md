@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.40 |
+| **Versi PRD** | 1.41 |
 | **Terakhir diperbarui** | 2026-12-18 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -322,7 +322,8 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 
 ### 5.4 Goods Receipt (GR / DO)
 - **Dibuat oleh:** logistik, GA, superadmin, atau `goods_receipts.create`, dari PO **Approved/Completed** yang belum diterima penuh.
-- **Field:** tanggal (wajib), no DO supplier, pengirim, penerima, remark, dan per item qty dikirim / qty diterima (tidak boleh melebihi sisa qty PO **dikurangi barang pengganti retur yang masih ditunggu** — pengganti dicatat di GR asal, §5.5.2; kolom Remaining menampilkan "+ N pengganti retur (dicatat di GR asal)"). Bila sisa PO hanya barang pengganti, form GR baru tidak bisa dibuka dan tombol New / Create Goods Receipt di PO tidak muncul.
+- **Field:** tanggal (wajib), no DO supplier, pengirim, penerima, remark, dan per item qty dikirim / qty diterima (tidak boleh melebihi sisa qty PO = belum pernah dikirim + pengganti retur yang masih ditunggu). Kolom **Belum Dikirim** dan **Pengganti Ditunggu** ditampilkan terpisah.
+- **Satu kiriman berisi pengganti dan barang baru (sejak v1.41):** qty yang diisi di form GR **mengisi pengganti retur dulu** (retur yang paling lama di-approve dulu) dan dicatat sebagai penerimaan pengganti di dalam GR asal retur itu (§5.5.2); sisanya menjadi GR baru. Contoh: pengganti ditunggu 3, belum dikirim 5, datang 6 → 3 pengganti di GR asal + GR baru 3; datang 2 → 2 pengganti saja, tidak ada GR baru. Semua penerimaan dari satu simpan memakai tanggal dan no surat jalan yang sama, status Recorded, lalu "Terima Barang" seperti biasa. Pesan setelah simpan menyebut bagian mana yang dicatat sebagai pengganti.
 - **Penerimaan sebagian** didukung; satu PO bisa punya banyak GR.
 - **Status:** Recorded → Received.
 - **Verifikasi (Receive):** user di konfigurasi `gr_verification`; bila tidak ada konfigurasi, role logistik/GA/superadmin atau `goods_receipts.verify`.
@@ -330,7 +331,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Hapus GR:** superadmin, **hanya GR yang masih Recorded** (belum diverifikasi). GR Received tetap tercatat dan tidak bisa dihapus (tombol tidak muncul). Setelah GR Recorded dihapus: flag GR PO dihitung ulang; PO Completed hanya turun ke Approved bila tidak lagi diterima penuh dan lunas.
 - **Cetak GR** tersedia; kopnya dari identitas PT perusahaan aktif.
 - **Retur:** GR Received punya tombol **Retur ke Supplier** (`supplier_returns.create`); tabel barang GR menampilkan kolom **Diretur**, **pengganti** (yang sudah diterima) dan qty bersih = diterima − diretur + pengganti (lihat §5.5.2). Qty diterima PO = diterima di semua GR (termasuk penerimaan pengganti) − retur yang sudah di-approve.
-- **Daftar GR di PO (tab Goods Receipts):** nomor GR adalah link ke halaman GR (tidak ada kolom tombol View). Penerimaan pengganti ditampilkan menjorok di bawah GR asalnya ("↳ GR-… Pengganti retur RS-…"), bukan sebagai GR terpisah.
+- **Daftar GR di PO (tab Goods Receipts) dan di halaman termin (SID):** nomor GR adalah link ke halaman GR (tidak ada kolom tombol View). Penerimaan pengganti ditampilkan menjorok di bawah GR asalnya ("↳ GR-… Pengganti retur RS-…"), bukan sebagai GR terpisah.
 
 ### 5.5 Stok
 - Stok disimpan per **produk + gudang + supplier**.
@@ -364,7 +365,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Barang pengganti (Ganti barang, sejak v1.38):** halaman GR asal punya bagian **Retur & Barang Pengganti** yang menampilkan semua retur dari GR itu (status, tindak lanjut, barang) dan, untuk retur Ganti barang yang sudah di-approve, "Pengganti dicatat X / Y".
   - Tombol **Catat Barang Pengganti** (`goods_receipts.create`, PO Approved/Completed): tanggal datang (wajib), no surat jalan supplier, catatan, qty per barang (≤ yang masih ditunggu; **boleh sebagian**, sisanya dicatat saat datang berikutnya). Tersimpan sebagai penerimaan pengganti berstatus **Recorded** (nomor GR sendiri, terhubung ke retur dan GR asal); stok belum berubah.
   - **Terima Barang** untuk penerimaan pengganti dilakukan dari bagian yang sama oleh verifikator GR (aturan sama dengan GR biasa: `gr_verification` / `goods_receipts.verify`, Head of Logistic); stok bertambah dan qty diterima PO naik seperti GR biasa.
-  - Yang masih ditunggu = qty retur − qty pengganti yang sudah dicatat (Recorded maupun Received), jadi tidak bisa dicatat dobel. Selama masih ditunggu, qty itu tidak bisa diterima lewat GR baru dari PO.
+  - Yang masih ditunggu = qty retur − qty pengganti yang sudah dicatat (Recorded maupun Received), jadi tidak bisa dicatat dobel. Pengganti bisa dicatat lewat tombol Catat Barang Pengganti di GR asal atau lewat form GR dari PO (diisi duluan, lihat §5.4).
   - Penerimaan pengganti yang dibuka langsung menampilkan keterangan "barang pengganti untuk retur RS-…, tercatat di dalam GR asal …". Halaman detail retur menampilkan "Barang pengganti belum lengkap / sudah dicatat" dengan link ke GR asal.
   - Retur Ganti barang yang sudah di-approve sebelum v1.38 ditandai `replacement_legacy` oleh migrasi (penggantinya dulu diterima lewat GR biasa): tidak menahan qty dan tertulis "Pengganti diterima lewat GR biasa (sebelum v1.38)".
 - Setelah disimpan, user diarahkan ke **halaman detail retur** (nomor, status, lampiran, barang; tombol Approve / Reject / Hapus sesuai hak). Sampai v1.36 halaman ini error (salah tulis Blade), jadi simpan retur tampak gagal walau datanya tersimpan.
@@ -1010,6 +1011,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-18 | 1.41 | **Pengganti dan barang baru dalam satu kiriman.** Form Create Goods Receipt menerima pengganti retur lagi: qty mengisi pengganti dulu (masuk ke GR asal sebagai penerimaan pengganti), sisanya GR baru; kolom Belum Dikirim dan Pengganti Ditunggu. Tombol Create/New Goods Receipt muncul lagi selama PO belum lengkap. Halaman termin: penerimaan pengganti menjorok di bawah GR asal; Status Fisik PO memakai qty PO dan qty bersih (sebelumnya "Parsial (18/0 unit)" karena kolom qty salah). |
 | 2026-12-18 | 1.40 | **Retur lewat GR asal saja.** Bisa diretur di GR asal = diterima + barang pengganti yang sudah diterima di dalamnya − retur yang ada (sebelumnya pengganti hanya bisa diretur dari halaman penerimaan pengganti). Tombol Retur ke Supplier di penerimaan pengganti dihapus. |
 | 2026-12-18 | 1.39 | Tab Goods Receipts di halaman PO: kolom tombol View dihapus, nomor GR langsung bisa diklik untuk membuka GR. |
 | 2026-12-18 | 1.38 | **Barang pengganti retur dicatat di GR asal.** Retur Ganti barang yang di-approve tidak lagi diterima lewat GR baru: di halaman GR asal ada bagian Retur & Barang Pengganti dengan tombol Catat Barang Pengganti (tanggal, surat jalan, qty, boleh sebagian) dan Terima Barang oleh verifikator GR (stok masuk). GR baru dari PO hanya untuk barang yang belum pernah dikirim; sisa yang berupa pengganti tidak bisa diambil di sana. Daftar GR di PO menampilkan penerimaan pengganti di bawah GR asalnya; kolom Diretur di GR menampilkan pengganti dan qty bersih. Migrasi tenant: kolom `parent_gr_id`, `erp_supplier_return_id` di GR dan `replacement_legacy` di retur (retur Ganti barang lama ditandai selesai). |

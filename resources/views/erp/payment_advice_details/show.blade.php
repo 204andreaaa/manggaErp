@@ -243,16 +243,24 @@
                     @php
                       $po = $paymentAdviceDetail->purchaseOrder;
                       $grs = $po?->goodsReceipts ?? ($paymentAdviceDetail->goodsReceipt ? collect([$paymentAdviceDetail->goodsReceipt]) : collect());
+                      // replacement receipts of a return are shown under the GR they belong to
+                      $grs = $grs->whereNull('parent_gr_id')
+                          ->flatMap(fn ($g) => collect([$g])->merge($grs->where('parent_gr_id', $g->id)))
+                          ->merge($grs->whereNotNull('parent_gr_id')->whereNotIn('parent_gr_id', $grs->pluck('id')));
                     @endphp
                     @if($grs->isNotEmpty())
                       <div class="d-flex flex-column gap-2">
                         @foreach($grs as $g)
-                          <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light border">
+                          <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light border {{ $g->parent_gr_id ? 'ms-4' : '' }}">
                             <div>
                               <div class="d-flex align-items-center gap-1">
+                                @if($g->parent_gr_id)<span class="text-muted">↳</span>@endif
                                 <a href="{{ route('erp.goods-receipts.show', $g) }}" class="fw-bold text-primary text-decoration-none">
                                   <i class="bx bx-package me-1"></i>{{ $g->do_no }}
                                 </a>
+                                @if($g->parent_gr_id)
+                                  <span class="badge bg-label-info" style="font-size: 0.68rem;">Pengganti retur {{ $g->supplierReturn?->return_no }}</span>
+                                @endif
                                 @if($paymentAdviceDetail->erp_goods_receipt_id == $g->id)
                                   <span class="badge bg-label-primary" style="font-size: 0.68rem;">Linked Termin</span>
                                 @endif
@@ -279,8 +287,9 @@
                               <span class="badge bg-success" style="font-size: 0.75rem;"><i class="bx bx-check-double me-1"></i>100% GR Completed</span>
                             @else
                               @php
-                                $totalOrdered = $po->items->sum('ordered_qty');
-                                $totalRecv = $po->items->sum('received_qty');
+                                // PO qty against what was received net of returns to the supplier
+                                $totalOrdered = (float) $po->items->sum('qty');
+                                $totalRecv = (float) $po->items->sum(fn ($i) => $i->net_received_qty);
                               @endphp
                               <span class="badge bg-label-warning" style="font-size: 0.75rem;"><i class="bx bx-pie-chart-alt me-1"></i>Parsial ({{ number_format($totalRecv, 0, ',', '.') }}/{{ number_format($totalOrdered, 0, ',', '.') }} Unit)</span>
                             @endif

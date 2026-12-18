@@ -113,7 +113,8 @@
               <th>UOM</th>
               <th style="width: 110px;" class="text-end">Ordered Qty</th>
               <th style="width: 110px;" class="text-end">Prev. Received</th>
-              <th style="width: 110px;" class="text-end">Remaining</th>
+              <th style="width: 110px;" class="text-end">Belum Dikirim</th>
+              <th style="width: 120px;" class="text-end">Pengganti Ditunggu</th>
               <th style="width: 130px;" class="text-end">Delivered Qty <span class="text-danger">*</span></th>
               <th style="width: 130px;" class="text-end">Received Qty <span class="text-danger">*</span></th>
             </tr>
@@ -126,9 +127,10 @@
                 $prodDesc = $rfItem?->product_description ?: ($item->remarks ?: '-');
                 $uomName = $rfItem?->erpProduct?->uom?->uom_name ?: ($rfItem?->erpProduct?->uom?->name ?: 'PCS');
                 $prevReceived = $item->received_qty;
-                // replacement goods of a return are received inside the original GR, not here
+                // replacement owed on returns is filled first on save (into the original GR), the rest is new goods
                 $owedReplacement = (float) ($replacementOwed[$item->id] ?? 0);
-                $remaining = (float) ($newDelivery[$item->id] ?? $item->remaining_qty);
+                $neverDelivered = (float) ($newDelivery[$item->id] ?? $item->remaining_qty);
+                $remaining = $neverDelivered + $owedReplacement;
               @endphp
               <tr>
                 <td>
@@ -141,14 +143,15 @@
                 <td class="text-end fw-semibold text-muted">{{ number_format($item->qty, 2, ',', '.') }}</td>
                 <td class="text-end fw-semibold text-info">{{ number_format($prevReceived, 2, ',', '.') }}</td>
                 <td class="text-end fw-bold text-primary">
-                  @if($remaining <= 0 && $owedReplacement <= 0)
+                  @if($remaining <= 0)
                     <span class="badge bg-label-success">Complete</span>
                   @else
-                    {{ number_format($remaining, 2, ',', '.') }}
+                    {{ number_format($neverDelivered, 2, ',', '.') }}
                   @endif
-                  @if($owedReplacement > 0)
-                    <div class="small fw-normal text-warning">+ {{ number_format($owedReplacement, 2, ',', '.') }} pengganti retur (dicatat di GR asal)</div>
-                  @endif
+                </td>
+                <td class="text-end fw-bold {{ $owedReplacement > 0 ? 'text-warning' : 'text-muted' }}">
+                  {{ number_format($owedReplacement, 2, ',', '.') }}
+                  @if($owedReplacement > 0)<div class="small fw-normal">diisi duluan, masuk ke GR asal</div>@endif
                 </td>
                 <td class="text-end">
                   <input type="number" step="0.01" name="items[{{ $index }}][delivered_qty]" class="form-control form-control-sm rounded-2 text-end fw-bold qty-delivered" data-max="{{ $remaining }}" value="{{ old('items.'.$index.'.delivered_qty', $remaining) }}" required min="0" max="{{ $remaining }}">
