@@ -26,15 +26,43 @@ class SupplierReturns
 {
     public const CONFIG_TYPE = 'supplier_return_approval';
 
-    /** What can still be returned from a GR line (approved returns and ones waiting for approval count). */
+    /**
+     * What can still be returned from a GR line: received on it, plus replacement goods
+     * received inside that GR (verified replacement receipts of the same PO line), less
+     * returns already made (approved or waiting for approval). Returns are made from the
+     * original GR only, so a line of a replacement receipt itself returns 0.
+     */
     public static function returnable(ErpGoodsReceiptItem $grItem, ?int $exceptReturnId = null): float
     {
-        $taken = (float) ErpSupplierReturnItem::where('erp_goods_receipt_item_id', $grItem->id)
+        $gr = $grItem->goodsReceipt;
+        if ($gr?->parent_gr_id) {
+            return 0;
+        }
+        $lines = self::replacementLines($grItem);
+        $replaced = (float) $lines->filter(fn ($line) => $line->goodsReceipt?->status === 'Received')->sum('received_qty');
+
+        $taken = (float) ErpSupplierReturnItem::whereIn('erp_goods_receipt_item_id', $lines->pluck('id')->push($grItem->id))
             ->whereHas('supplierReturn', fn ($q) => $q->whereIn('status', ['Returned', 'Recorded'])
                 ->when($exceptReturnId, fn ($q) => $q->where('id', '!=', $exceptReturnId)))
             ->sum('qty');
 
-        return max(0, (float) $grItem->received_qty - $taken);
+        return max(0, round((float) $grItem->received_qty + $replaced - $taken, 4));
+    }
+
+    /** Verified replacement goods received inside the GR of this line (same PO line). */
+    public static function replacementReceivedOfGrItem(ErpGoodsReceiptItem $grItem): float
+    {
+        return (float) self::replacementLines($grItem)
+            ->filter(fn ($line) => $line->goodsReceipt?->status === 'Received')->sum('received_qty');
+    }
+
+    /** Lines of the replacement receipts recorded inside the GR of this line, for the same PO line. */
+    private static function replacementLines(ErpGoodsReceiptItem $grItem)
+    {
+        return ErpGoodsReceiptItem::with('goodsReceipt')
+            ->where('erp_purchase_order_item_id', $grItem->erp_purchase_order_item_id)
+            ->whereHas('goodsReceipt', fn ($q) => $q->where('parent_gr_id', $grItem->erp_goods_receipt_id))
+            ->get();
     }
 
     /**

@@ -134,6 +134,17 @@ class SupplierReturnTest extends PurchaseOrderTestCase
         $this->get(route('erp.purchase-orders.show', $this->po))->assertOk()
             ->assertSeeInOrder([$this->gr->do_no, $first->do_no, 'Pengganti retur '.$return->return_no])
             ->assertSee('href="'.route('erp.goods-receipts.show', $first).'"', false)->assertDontSee('>View</a>', false);
+
+        // received replacement goods are returned from the original GR too: 10 received + 3 replaced - 3 returned
+        $this->actingInProject($this->logistik)->get(route('erp.supplier-returns.create', $this->gr))->assertOk()->assertSee('+ 3 pengganti');
+        $this->get(route('erp.goods-receipts.show', $first))->assertOk()
+            ->assertDontSee(route('erp.supplier-returns.create', $first), false)->assertSee('buat returnya dari GR asal');
+        $this->from(route('erp.goods-receipts.show', $first))->get(route('erp.supplier-returns.create', $first))
+            ->assertRedirect()->assertSessionHas('error', fn ($m) => str_contains($m, 'GR asal'));
+        $this->recordReturn($this->logistik, 11)->assertSessionHasErrors(['items.0.qty' => 'Semen 50kg maksimal bisa diretur 10.']);
+        $this->recordReturn($this->logistik, 10, 'reduce_po')->assertSessionHasNoErrors();
+        $this->actingInProject($this->headLogistic)->post(route('erp.supplier-returns.approve', ErpSupplierReturn::latest('id')->first()))->assertSessionHas('success');
+        $this->assertEquals(0, ErpStock::sole()->qty_on_hand);
     }
 
     public function test_a_new_gr_takes_only_goods_never_delivered_while_a_replacement_is_owed(): void

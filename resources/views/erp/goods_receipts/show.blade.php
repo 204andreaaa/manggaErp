@@ -73,7 +73,7 @@
       </a>
 
       {{-- Retur ke Supplier: from a received GR, by whoever may create returns --}}
-      @if($goodsReceipt->status === 'Received' && auth()->user()->hasPermission('supplier_returns.create') && $goodsReceipt->purchaseOrder?->status !== 'Cancelled')
+      @if($goodsReceipt->status === 'Received' && !$goodsReceipt->parent_gr_id && auth()->user()->hasPermission('supplier_returns.create') && $goodsReceipt->purchaseOrder?->status !== 'Cancelled')
         <a href="{{ route('erp.supplier-returns.create', $goodsReceipt) }}" class="btn btn-outline-danger btn-sm rounded-pill px-3">
           <i class="bx bx-undo me-1"></i>Retur ke Supplier
         </a>
@@ -165,6 +165,7 @@
       tercatat di dalam GR asal
       @if($goodsReceipt->parentGr)
         <a href="{{ route('erp.goods-receipts.show', $goodsReceipt->parentGr) }}" class="fw-bold">{{ $goodsReceipt->parentGr->do_no }}</a>.
+        Bila barang pengganti ini perlu diretur, buat returnya dari GR asal.
       @endif
     </div>
   @endif

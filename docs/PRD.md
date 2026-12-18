@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.39 |
+| **Versi PRD** | 1.40 |
 | **Terakhir diperbarui** | 2026-12-18 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -355,7 +355,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 #### 5.5.2 Retur ke Supplier
 **Tujuan:** mencatat barang dari GR yang dikembalikan ke supplier (rusak, salah spek, kelebihan, dll.) sehingga stok, GR dan PO ikut benar.
 - **Menu:** Logistik & Gudang → **Retur ke Supplier** (`supplier_returns.view`). Dibuat dari halaman **GR Received** (tombol Retur ke Supplier, `supplier_returns.create`). Nomor `RS-YYYY-MM-NNNNN`.
-- **Field:** tanggal, **alasan** (Rusak / Salah spesifikasi / Kelebihan kirim / Kualitas tidak sesuai / Lainnya), **tindak lanjut**, catatan, foto/lampiran; per barang GR: qty retur (≤ diterima di GR − retur lain yang sudah di-approve atau masih menunggu), keterangan.
+- **Field:** tanggal, **alasan** (Rusak / Salah spesifikasi / Kelebihan kirim / Kualitas tidak sesuai / Lainnya), **tindak lanjut**, catatan, foto/lampiran; per barang GR: qty retur (≤ diterima di GR **+ barang pengganti yang sudah diterima di dalam GR itu** − retur lain yang sudah di-approve atau masih menunggu; kolom Diterima di GR menampilkan "+ N pengganti"), keterangan. **Retur selalu dibuat dari GR asal**: halaman penerimaan pengganti tidak punya tombol Retur ke Supplier (keterangan "buat returnya dari GR asal") dan URL retur dari penerimaan pengganti ditolak. Pengganti yang masih Recorded (belum Terima Barang) belum bisa diretur.
 - **Tindak lanjut:** **Ganti barang** (qty PO tetap; barang pengganti dicatat **di dalam GR asal**, lihat "Barang pengganti" di bawah) atau **Kurangi PO** (qty baris PO turun sebanyak yang diretur, PPN dihitung ulang, total PO turun; dicatat sebagai revisi PO dengan sumber "Retur RS-…", tanpa approval ulang; termin menyesuaikan dan lebih bayar menjadi Saldo Supplier, §6.2.1).
 - **Status:** **Recorded** (menunggu approval) → **Returned** (di-approve) atau **Rejected** (ditolak, alasan wajib). Hapus hanya selagi Recorded (pembuat atau `supplier_returns.delete`).
 - **Approval (satu langkah):** user/role di Approval Config jenis `supplier_return_approval`; bila tidak dikonfigurasi, yang punya `supplier_returns.approve` (Head of Logistic); superadmin selalu bisa.
@@ -1010,6 +1010,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-18 | 1.40 | **Retur lewat GR asal saja.** Bisa diretur di GR asal = diterima + barang pengganti yang sudah diterima di dalamnya − retur yang ada (sebelumnya pengganti hanya bisa diretur dari halaman penerimaan pengganti). Tombol Retur ke Supplier di penerimaan pengganti dihapus. |
 | 2026-12-18 | 1.39 | Tab Goods Receipts di halaman PO: kolom tombol View dihapus, nomor GR langsung bisa diklik untuk membuka GR. |
 | 2026-12-18 | 1.38 | **Barang pengganti retur dicatat di GR asal.** Retur Ganti barang yang di-approve tidak lagi diterima lewat GR baru: di halaman GR asal ada bagian Retur & Barang Pengganti dengan tombol Catat Barang Pengganti (tanggal, surat jalan, qty, boleh sebagian) dan Terima Barang oleh verifikator GR (stok masuk). GR baru dari PO hanya untuk barang yang belum pernah dikirim; sisa yang berupa pengganti tidak bisa diambil di sana. Daftar GR di PO menampilkan penerimaan pengganti di bawah GR asalnya; kolom Diretur di GR menampilkan pengganti dan qty bersih. Migrasi tenant: kolom `parent_gr_id`, `erp_supplier_return_id` di GR dan `replacement_legacy` di retur (retur Ganti barang lama ditandai selesai). |
 | 2026-12-15 | 1.37 | **Temuan checklist.** Halaman detail Retur ke Supplier tidak lagi error (simpan retur tampak gagal padahal tersimpan). Kode produk selalu dibuat sistem dan tidak bisa diubah (form Add/Edit hanya menampilkannya); part number untuk nomor dari pabrik/supplier. Form Add Supplier punya isian Contact Person (opsional). |

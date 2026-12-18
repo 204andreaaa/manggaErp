@@ -195,6 +195,9 @@ class ErpSupplierReturnController extends Controller
 
     private function grError(ErpGoodsReceipt $gr): ?string
     {
+        if ($gr->parent_gr_id) {
+            return 'Ini penerimaan barang pengganti. Retur dibuat dari GR asal ('.($gr->parentGr?->do_no ?? '-').'): barang pengganti yang sudah diterima ikut bisa diretur di sana.';
+        }
         if ($gr->status !== 'Received') {
             return 'Retur hanya bisa dibuat dari GR yang sudah diterima (Received).';
         }

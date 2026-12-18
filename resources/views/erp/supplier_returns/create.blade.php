@@ -77,7 +77,8 @@
                   <div class="fw-semibold">{{ $rfItem?->product_name ?? '-' }}</div>
                 </td>
                 <td>{{ $rfItem?->erpProduct?->uom?->uom_name ?? '-' }}</td>
-                <td class="text-end">{{ $qty($grItem->received_qty) }}</td>
+                @php $replacedIn = \App\Services\SupplierReturns::replacementReceivedOfGrItem($grItem); @endphp
+                <td class="text-end">{{ $qty($grItem->received_qty) }}@if($replacedIn > 0)<div class="small text-success">+ {{ $qty($replacedIn) }} pengganti</div>@endif</td>
                 <td class="text-end">{{ $qty($max) }}</td>
                 <td>
                   <input type="number" step="0.01" min="0" max="{{ $max }}" name="items[{{ $i }}][qty]" class="form-control form-control-sm return-qty @error("items.$i.qty") is-invalid @enderror" value="{{ old("items.$i.qty", 0) }}" data-max="{{ $max }}" @if($max <= 0) disabled @endif>
