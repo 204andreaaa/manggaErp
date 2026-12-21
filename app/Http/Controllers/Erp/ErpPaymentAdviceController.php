@@ -118,7 +118,6 @@ class ErpPaymentAdviceController extends Controller
 
         $data = $request->validate([
             'erp_purchase_order_id' => 'required|exists:erp_purchase_orders,id',
-            'erp_goods_receipt_id' => 'nullable|exists:erp_goods_receipts,id',
             'invoice_no' => 'required|string|max:150',
             'contact_person' => 'nullable|string|max:150',
             'due_date' => 'nullable|date',
@@ -132,7 +131,6 @@ class ErpPaymentAdviceController extends Controller
         DB::beginTransaction();
         try {
             $po = ErpPurchaseOrder::findOrFail($data['erp_purchase_order_id']);
-            $gr = !empty($data['erp_goods_receipt_id']) ? ErpGoodsReceipt::find($data['erp_goods_receipt_id']) : $po->goodsReceipts()->first();
 
             $pa = new ErpPaymentAdvice();
             $pa->supplier_invoice_no = $this->generateSiNo();
@@ -154,8 +152,6 @@ class ErpPaymentAdviceController extends Controller
             $pad->supplier_detail_no = $this->generateSidNo();
             $pad->erp_payment_advice_id = $pa->id;
             $pad->erp_purchase_order_id = $po->id;
-            $pad->erp_goods_receipt_id = $gr?->id;
-            $pad->gr_date = $gr?->date;
             $pad->created_date_sid = now();
             $pad->payment_amount = $data['initial_payment_amount'];
             $pad->payment_amount_with_tax = $data['initial_payment_amount'];
@@ -203,20 +199,15 @@ class ErpPaymentAdviceController extends Controller
             'payment_amount' => 'required|numeric|min:1|max:' . $unallocated,
             'payment_method' => 'required|string|max:100',
             'payment_type' => 'required|string|max:100',
-            'erp_goods_receipt_id' => 'nullable|exists:erp_goods_receipts,id',
             'remark' => 'nullable|string',
         ]);
 
         DB::beginTransaction();
         try {
-            $gr = !empty($data['erp_goods_receipt_id']) ? ErpGoodsReceipt::find($data['erp_goods_receipt_id']) : $paymentAdvice->purchaseOrder?->goodsReceipts()->first();
-
             $pad = new ErpPaymentAdviceDetail();
             $pad->supplier_detail_no = $this->generateSidNo();
             $pad->erp_payment_advice_id = $paymentAdvice->id;
             $pad->erp_purchase_order_id = $paymentAdvice->erp_purchase_order_id;
-            $pad->erp_goods_receipt_id = $gr?->id;
-            $pad->gr_date = $gr?->date;
             $pad->created_date_sid = now();
             $pad->payment_amount = $data['payment_amount'];
             $pad->payment_amount_with_tax = $data['payment_amount'];
@@ -272,16 +263,9 @@ class ErpPaymentAdviceController extends Controller
             'payment_type' => 'required|string|max:100',
             'payment_method' => 'required|string|max:100',
             'remark' => 'nullable|string',
-            'erp_goods_receipt_id' => 'nullable|integer',
         ], [
             'payment_amount.max' => 'Nominal termin maksimal Rp '.number_format($max, 0, ',', '.').' (total PA dikurangi termin lain).',
         ]);
-
-        $grId = $data['erp_goods_receipt_id'] ?? null;
-        if ($grId && !ErpGoodsReceipt::whereKey($grId)->where('erp_purchase_order_id', $pa->erp_purchase_order_id)->exists()) {
-            return redirect()->back()->with('error', 'GR yang dipilih bukan dari PO Payment Advice ini.')->withInput();
-        }
-        $gr = $grId ? ErpGoodsReceipt::find($grId) : null;
 
         DB::beginTransaction();
         try {
@@ -291,8 +275,6 @@ class ErpPaymentAdviceController extends Controller
                 'payment_type' => $data['payment_type'],
                 'payment_method' => $data['payment_method'],
                 'remark' => $data['remark'] ?? null,
-                'erp_goods_receipt_id' => $gr?->id,
-                'gr_date' => $gr?->date,
             ]);
             $this->recalculateTotals($pa);
             DB::commit();
@@ -489,11 +471,9 @@ class ErpPaymentAdviceController extends Controller
 
         DB::beginTransaction();
         try {
-            $grId = $request->input('erp_goods_receipt_id') ?: ($paymentAdviceDetail->erp_goods_receipt_id ?: $paymentAdviceDetail->purchaseOrder?->goodsReceipts?->first()?->id);
-
+            // a termin is not tied to one GR: the termin page lists every GR of the PO
             $updateData = [
                 'invoice_no' => $invoiceNo,
-                'erp_goods_receipt_id' => $grId,
                 'submitted_by_id' => auth()->id(),
                 'approval_status' => 'Submitted'
             ];

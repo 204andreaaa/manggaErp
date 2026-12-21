@@ -186,6 +186,108 @@
     </div>
   </div>
 
+  {{-- Kelengkapan Dokumen: info for Finance to gather the physical papers, never blocks a submit (a DP can go without GR) --}}
+  @php
+    $po = $paymentAdviceDetail->purchaseOrder;
+    $grs = $po?->goodsReceipts ?? collect();
+    // replacement receipts of a return are shown under the GR they belong to
+    $grs = $grs->whereNull('parent_gr_id')
+        ->flatMap(fn ($g) => collect([$g])->merge($grs->where('parent_gr_id', $g->id)))
+        ->merge($grs->whereNotNull('parent_gr_id')->whereNotIn('parent_gr_id', $grs->pluck('id')));
+    $poOk = $po && in_array($po->status, ['Approved', 'Completed'], true);
+    $hasInvoice = !empty($paymentAdviceDetail->invoice_no) && $paymentAdviceDetail->invoice_no !== '-';
+    $totalOrdered = $po ? (float) $po->items->sum('qty') : 0;
+    // received net of returns to the supplier
+    $totalRecv = $po ? (float) $po->items->sum(fn ($i) => $i->net_received_qty) : 0;
+    $recvPct = $totalOrdered > 0 ? min(100, round($totalRecv / $totalOrdered * 100)) : 0;
+    $canPrintPo = auth()->user()->hasPermission('purchase_orders.print') || auth()->user()->hasPermission('purchase_orders.view');
+    $canPrintGr = auth()->user()->hasPermission('goods_receipts.print') || auth()->user()->hasPermission('goods_receipts.view');
+  @endphp
+  <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4" id="kelengkapan-dokumen">
+    <div class="card-header border-bottom bg-white py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <h6 class="mb-0 fw-bold text-dark"><i class="bx bx-folder-open text-primary me-2"></i>Kelengkapan Dokumen</h6>
+      <span class="small text-muted">Info untuk menyiapkan berkas fisik. Tidak menghalangi pengajuan termin.</span>
+    </div>
+    <div class="card-body p-0">
+      <table class="table table-sm align-middle mb-0">
+        <tbody>
+          <tr>
+            <td class="ps-4 py-2" style="width: 32px;">@if($poOk)<i class="bx bx-check-circle text-success fs-5"></i>@else<i class="bx bx-x-circle text-danger fs-5"></i>@endif</td>
+            <td class="py-2 fw-semibold" style="width: 200px;">PO approved</td>
+            <td class="py-2">
+              @if($po)
+                <a href="{{ route('erp.purchase-orders.show', $po) }}" class="fw-bold text-primary">{{ $po->po_no }}</a>
+                <span class="badge bg-label-secondary ms-1">{{ $po->status }}</span>
+              @else
+                <span class="text-muted">-</span>
+              @endif
+            </td>
+            <td class="py-2 pe-4 text-end">
+              @if($po && $canPrintPo)
+                <a href="{{ route('erp.purchase-orders.print', $po) }}" target="_blank" class="btn btn-xs btn-outline-primary rounded-pill px-3"><i class="bx bx-printer me-1"></i>Print PO</a>
+              @endif
+            </td>
+          </tr>
+          <tr>
+            <td class="ps-4 py-2">@if($hasInvoice)<i class="bx bx-check-circle text-success fs-5"></i>@else<i class="bx bx-x-circle text-danger fs-5"></i>@endif</td>
+            <td class="py-2 fw-semibold">Invoice vendor</td>
+            <td class="py-2">
+              @if($hasInvoice)
+                <span class="fw-bold text-dark">{{ $paymentAdviceDetail->invoice_no }}</span>
+                <span class="small {{ $paymentAdviceDetail->invoice_attachment ? 'text-success' : 'text-muted' }} ms-1">· {{ $paymentAdviceDetail->invoice_attachment ? 'ada lampiran' : 'belum ada lampiran' }}</span>
+              @else
+                <span class="text-muted small">Nomor invoice vendor belum diisi</span>
+              @endif
+            </td>
+            <td class="py-2 pe-4 text-end">
+              @if($paymentAdviceDetail->invoice_attachment)
+                <button type="button" class="btn btn-xs btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#viewInvoiceModal"><i class="bx bx-show me-1"></i>Lihat</button>
+              @endif
+            </td>
+          </tr>
+          <tr>
+            <td class="ps-4 py-2">
+              @if($totalOrdered > 0 && $totalRecv >= $totalOrdered)<i class="bx bx-check-circle text-success fs-5"></i>
+              @elseif($totalRecv > 0)<i class="bx bx-pie-chart-alt text-warning fs-5"></i>
+              @else<i class="bx bx-minus-circle text-muted fs-5"></i>@endif
+            </td>
+            <td class="py-2 fw-semibold">Barang diterima (GR)</td>
+            <td class="py-2" colspan="2">
+              @if($grs->isEmpty())
+                <span class="text-muted small">Belum ada GR (wajar untuk DP / sebelum barang datang)</span>
+              @else
+                <span class="fw-bold">{{ number_format($totalRecv, 0, ',', '.') }} / {{ number_format($totalOrdered, 0, ',', '.') }} unit ({{ $recvPct }}%)</span>
+              @endif
+            </td>
+          </tr>
+          @foreach($grs as $g)
+            <tr class="gr-row">
+              <td></td>
+              <td colspan="2" class="py-2 {{ $g->parent_gr_id ? 'ps-4' : '' }}">
+                @if($g->parent_gr_id)<span class="text-muted me-1">↳</span>@endif
+                <a href="{{ route('erp.goods-receipts.show', $g) }}" class="fw-bold text-primary text-decoration-none"><i class="bx bx-package me-1"></i>{{ $g->do_no }}</a>
+                @if($g->parent_gr_id)
+                  <span class="badge bg-label-info ms-1" style="font-size: 0.68rem;">Pengganti retur {{ $g->supplierReturn?->return_no }}</span>
+                @endif
+                @if($g->status === 'Received')
+                  <span class="badge bg-label-success ms-1" style="font-size: 0.68rem;"><i class="bx bx-check me-1"></i>Received</span>
+                @else
+                  <span class="badge bg-label-warning ms-1" style="font-size: 0.68rem;"><i class="bx bx-time me-1"></i>{{ $g->status }}</span>
+                @endif
+                <span class="text-muted small ms-2">DO Supplier: {{ $g->supplier_do_no ?: '-' }} · {{ number_format($g->items->sum('received_qty'), 0, ',', '.') }} unit</span>
+              </td>
+              <td class="py-2 pe-4 text-end">
+                @if($canPrintGr)
+                  <a href="{{ route('erp.goods-receipts.print', $g) }}" target="_blank" class="btn btn-xs btn-outline-primary rounded-pill px-3"><i class="bx bx-printer me-1"></i>Print GR</a>
+                @endif
+              </td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   {{-- Main Container Card --}}
   <div class="card shadow-sm border-0 rounded-4 overflow-hidden mb-4">
     <div class="card-header border-bottom bg-white py-3">
@@ -239,67 +341,6 @@
                       @endif
                     </td>
                   </tr>
-                  <tr class="border-top"><td class="text-muted ps-4 py-2 align-top">Goods Receipt (GR)</td><td class="py-2">
-                    @php
-                      $po = $paymentAdviceDetail->purchaseOrder;
-                      $grs = $po?->goodsReceipts ?? ($paymentAdviceDetail->goodsReceipt ? collect([$paymentAdviceDetail->goodsReceipt]) : collect());
-                      // replacement receipts of a return are shown under the GR they belong to
-                      $grs = $grs->whereNull('parent_gr_id')
-                          ->flatMap(fn ($g) => collect([$g])->merge($grs->where('parent_gr_id', $g->id)))
-                          ->merge($grs->whereNotNull('parent_gr_id')->whereNotIn('parent_gr_id', $grs->pluck('id')));
-                    @endphp
-                    @if($grs->isNotEmpty())
-                      <div class="d-flex flex-column gap-2">
-                        @foreach($grs as $g)
-                          <div class="d-flex align-items-center justify-content-between p-2 rounded bg-light border {{ $g->parent_gr_id ? 'ms-4' : '' }}">
-                            <div>
-                              <div class="d-flex align-items-center gap-1">
-                                @if($g->parent_gr_id)<span class="text-muted">↳</span>@endif
-                                <a href="{{ route('erp.goods-receipts.show', $g) }}" class="fw-bold text-primary text-decoration-none">
-                                  <i class="bx bx-package me-1"></i>{{ $g->do_no }}
-                                </a>
-                                @if($g->parent_gr_id)
-                                  <span class="badge bg-label-info" style="font-size: 0.68rem;">Pengganti retur {{ $g->supplierReturn?->return_no }}</span>
-                                @endif
-                                @if($paymentAdviceDetail->erp_goods_receipt_id == $g->id)
-                                  <span class="badge bg-label-primary" style="font-size: 0.68rem;">Linked Termin</span>
-                                @endif
-                              </div>
-                              <div class="text-muted" style="font-size: 0.75rem;">
-                                DO Supplier: <span class="fw-semibold text-dark">{{ $g->supplier_do_no ?? '-' }}</span> | Diterima: <span class="fw-semibold text-dark">{{ number_format($g->items->sum('received_qty'), 0, ',', '.') }} unit</span>
-                              </div>
-                            </div>
-                            <div class="text-end">
-                              @if($g->status === 'Received')
-                                <span class="badge bg-label-success" style="font-size: 0.72rem;"><i class="bx bx-check me-1"></i>Diterima Fisik</span>
-                              @else
-                                <span class="badge bg-label-warning" style="font-size: 0.72rem;"><i class="bx bx-time me-1"></i>{{ $g->status }}</span>
-                              @endif
-                            </div>
-                          </div>
-                        @endforeach
-                        
-                        {{-- Ringkasan Keseluruhan PO Penerimaan Fisik --}}
-                        @if($po)
-                          <div class="p-2 rounded border border-dashed d-flex align-items-center justify-content-between bg-white">
-                            <span class="small text-muted fw-semibold">Status Fisik PO:</span>
-                            @if($po->is_gr_completed)
-                              <span class="badge bg-success" style="font-size: 0.75rem;"><i class="bx bx-check-double me-1"></i>100% GR Completed</span>
-                            @else
-                              @php
-                                // PO qty against what was received net of returns to the supplier
-                                $totalOrdered = (float) $po->items->sum('qty');
-                                $totalRecv = (float) $po->items->sum(fn ($i) => $i->net_received_qty);
-                              @endphp
-                              <span class="badge bg-label-warning" style="font-size: 0.75rem;"><i class="bx bx-pie-chart-alt me-1"></i>Parsial ({{ number_format($totalRecv, 0, ',', '.') }}/{{ number_format($totalOrdered, 0, ',', '.') }} Unit)</span>
-                            @endif
-                          </div>
-                        @endif
-                      </div>
-                    @else
-                      <span class="text-muted small">Belum ada (DP / Sebelum Barang Diterima)</span>
-                    @endif
-                  </td></tr>
                   <tr class="border-top"><td class="text-muted ps-4 py-2">Payment Method</td><td class="py-2"><span class="badge bg-label-info fw-bold">{{ $paymentAdviceDetail->payment_method }}</span></td></tr>
                 </tbody>
               </table>
@@ -547,7 +588,6 @@
 @if($canEditTermin)
 @php
   $maxTermin = \App\Http\Controllers\Erp\ErpPaymentAdviceController::maxTerminAmount($paymentAdviceDetail);
-  $terminGrs = $paymentAdviceDetail->paymentAdvice?->purchaseOrder?->goodsReceipts ?? collect();
 @endphp
 <div class="modal fade" id="editTerminModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
@@ -575,15 +615,6 @@
             <select name="payment_method" class="form-select" required>
               @foreach(array_unique(['Bank Transfer', 'Cash', 'Giro', $paymentAdviceDetail->payment_method ?: 'Bank Transfer']) as $method)
                 <option value="{{ $method }}" @selected(old('payment_method', $paymentAdviceDetail->payment_method) === $method)>{{ $method }}</option>
-              @endforeach
-            </select>
-          </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold">GR terkait</label>
-            <select name="erp_goods_receipt_id" class="form-select">
-              <option value="">- Tidak ada -</option>
-              @foreach($terminGrs as $gr)
-                <option value="{{ $gr->id }}" @selected((string) old('erp_goods_receipt_id', $paymentAdviceDetail->erp_goods_receipt_id) === (string) $gr->id)>{{ $gr->do_no }}</option>
               @endforeach
             </select>
           </div>
@@ -682,20 +713,6 @@
             </div>
           @endif
 
-          @if($paymentAdviceDetail->purchaseOrder && $paymentAdviceDetail->purchaseOrder->goodsReceipts->count() > 1)
-            <div class="mb-3">
-              <label class="form-label fw-bold">Referensi Dokumen GR / Surat Jalan (Opsional)</label>
-              <select name="erp_goods_receipt_id" class="form-select">
-                <option value="">-- Hubungkan ke Semua Dokumen GR (Pengiriman Bertahap) --</option>
-                @foreach($paymentAdviceDetail->purchaseOrder->goodsReceipts as $g)
-                  <option value="{{ $g->id }}" {{ $paymentAdviceDetail->erp_goods_receipt_id == $g->id ? 'selected' : '' }}>
-                    {{ $g->do_no }} (Status: {{ $g->status }})
-                  </option>
-                @endforeach
-              </select>
-              <small class="text-muted">Pilih surat jalan GR tertentu jika pembayaran ini khusus untuk pengiriman termin bertahap.</small>
-            </div>
-          @endif
         </div>
         <div class="modal-footer border-top bg-light">
           <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" data-bs-dismiss="modal">Batal</button>

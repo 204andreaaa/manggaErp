@@ -24,9 +24,6 @@
             <label class="form-label fw-bold">Purchase Order (PO) <span class="text-danger">*</span></label>
             @if($purchaseOrder)
               <input type="hidden" name="erp_purchase_order_id" value="{{ $purchaseOrder->id }}">
-              @if($goodsReceipt)
-                <input type="hidden" name="erp_goods_receipt_id" value="{{ $goodsReceipt->id }}">
-              @endif
               <div class="form-control bg-light fw-bold text-primary d-flex align-items-center">
                 <i class="bx bx-check-circle me-2 text-success" style="font-size: 1.2rem;"></i>
                 <span>{{ $purchaseOrder->po_no }} - {{ $purchaseOrder->supplier?->name }} (Total: IDR {{ number_format($purchaseOrder->total_po_amount_with_tax, 0, ',', '.') }})</span>

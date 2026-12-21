@@ -6,8 +6,8 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.41 |
-| **Terakhir diperbarui** | 2026-12-18 |
+| **Versi PRD** | 1.42 |
+| **Terakhir diperbarui** | 2026-12-21 |
 | **Status** | Belum production (masih tahap uji internal) |
 
 > **Cara dokumen ini dirawat.** PRD ini ditulis dari kode yang berjalan, bukan dari rencana. Setiap perubahan perilaku sistem (function, aturan, field, status, hak akses, halaman) menghasilkan **PRD versi baru**: versi yang lama disalin dulu ke `docs/prd-history/PRD-v<versi>.md`, lalu dokumen ini diperbarui, nomor versinya dinaikkan, dan satu baris ditambahkan di [Changelog](#14-changelog) — semuanya di commit yang sama dengan perubahan kodenya. Di repo ini ada hook Claude Code (`.claude/settings.json` → `.claude/hooks/prd-reminder.cjs`) yang mengingatkan hal ini setiap kali file di `app/`, `routes/`, `database/`, `config/` atau `resources/views/` diubah.
@@ -331,7 +331,7 @@ Pinjaman/klaim karyawan di luar project dicatat di halaman karyawan, tanpa appro
 - **Hapus GR:** superadmin, **hanya GR yang masih Recorded** (belum diverifikasi). GR Received tetap tercatat dan tidak bisa dihapus (tombol tidak muncul). Setelah GR Recorded dihapus: flag GR PO dihitung ulang; PO Completed hanya turun ke Approved bila tidak lagi diterima penuh dan lunas.
 - **Cetak GR** tersedia; kopnya dari identitas PT perusahaan aktif.
 - **Retur:** GR Received punya tombol **Retur ke Supplier** (`supplier_returns.create`); tabel barang GR menampilkan kolom **Diretur**, **pengganti** (yang sudah diterima) dan qty bersih = diterima − diretur + pengganti (lihat §5.5.2). Qty diterima PO = diterima di semua GR (termasuk penerimaan pengganti) − retur yang sudah di-approve.
-- **Daftar GR di PO (tab Goods Receipts) dan di halaman termin (SID):** nomor GR adalah link ke halaman GR (tidak ada kolom tombol View). Penerimaan pengganti ditampilkan menjorok di bawah GR asalnya ("↳ GR-… Pengganti retur RS-…"), bukan sebagai GR terpisah.
+- **Daftar GR di PO (tab Goods Receipts) dan di kotak Kelengkapan Dokumen halaman termin (SID, §6.2):** nomor GR adalah link ke halaman GR (tidak ada kolom tombol View). Penerimaan pengganti ditampilkan menjorok di bawah GR asalnya ("↳ GR-… Pengganti retur RS-…"), bukan sebagai GR terpisah.
 
 ### 5.5 Stok
 - Stok disimpan per **produk + gudang + supplier**.
@@ -434,20 +434,28 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 - Header: total = outstanding = total PO + pajak; jatuh tempo = tanggal PO + N hari (diambil dari nama payment terms, default 30); status Draft.
 - Satu termin per baris jadwal payment terms (default satu termin "100% Payment").
 
-**Pembuatan manual:** finance/superadmin/`payment_advices.update`, dari PO (dan GR opsional), dengan no invoice, total invoice, pembayaran awal, metode, jenis.
+**Pembuatan manual:** finance/superadmin/`payment_advices.update`, dari PO (bisa dibuka dari GR, PO-nya diambil dari GR itu), dengan no invoice, total invoice, pembayaran awal, metode, jenis.
 
 **Operasi termin**
 | Aksi | Siapa | Aturan |
 |---|---|---|
 | Tambah termin | Finance/superadmin | Nominal tidak boleh melebihi sisa yang belum dialokasikan (total PA − termin yang tidak Cancelled) |
-| Edit termin | Finance/superadmin/`payment_advices.update` | **Hanya termin Draft atau Rejected yang belum dibayar** (PA tidak Cancelled). Bisa ubah nominal, jenis/nama termin, metode bayar, GR terkait (harus GR PO itu), remark. Nominal maksimal = total PA − termin lain yang tidak Cancelled (isian merah + tombol simpan mati bila lewat; server menolak). Nomor SID dan urutan antrean termin tetap (beda dengan hapus + tambah, yang membuat termin pindah ke belakang). Tombol **Edit Termin** di halaman termin, ikon edit di tabel termin PA. |
+| Edit termin | Finance/superadmin/`payment_advices.update` | **Hanya termin Draft atau Rejected yang belum dibayar** (PA tidak Cancelled). Bisa ubah nominal, jenis/nama termin, metode bayar, remark. Nominal maksimal = total PA − termin lain yang tidak Cancelled (isian merah + tombol simpan mati bila lewat; server menolak). Nomor SID dan urutan antrean termin tetap (beda dengan hapus + tambah, yang membuat termin pindah ke belakang). Tombol **Edit Termin** di halaman termin, ikon edit di tabel termin PA. |
 | Hapus termin | Finance/superadmin | **Hanya termin Draft atau Rejected** (bukan yang sedang diajukan, Approved, dibayar atau Cancelled) |
 | Update invoice | Finance/superadmin | No invoice wajib; lampiran pdf/jpg/png maks 10 MB |
-| Submit termin | Finance/superadmin | No invoice wajib (bukan "-"); **termin sebelumnya harus sudah Approved** (termin Cancelled dilewati, tidak mengunci antrean); approval dari konfigurasi `payment_advice` sesuai nominal; bila tidak ada konfigurasi, Finance atau CEO yang approve |
+| Submit termin | Finance/superadmin | No invoice wajib (bukan "-"); **termin sebelumnya harus sudah Approved** (termin Cancelled dilewati, tidak mengunci antrean); approval dari konfigurasi `payment_advice` sesuai nominal; bila tidak ada konfigurasi, Finance atau CEO yang approve. **Tidak memilih GR dan tidak butuh GR** (DP bisa diajukan sebelum barang datang) |
 | Approve / Reject | Approver yang ditunjuk, role, atau superadmin | Pemilik PA tidak boleh approve sendiri |
 | Tandai dibayar | Yang punya `payment_advice_details.mark_paid` (Finance, Head of Finance, CEO, superadmin; tombol mengikuti izin ini) | Termin harus Approved; **bukti pembayaran (slip transfer, pdf/jpg/png maks 10 MB) wajib**: tombol konfirmasi baru aktif setelah file dipilih dan server menolak tanpa file ("Bukti pembayaran (slip transfer) wajib diupload…"). Pengecualian: potongan Saldo Supplier menutup seluruh nominal termin (tidak ada transfer). Opsional **Potong dari Saldo Supplier**: pilih saldo terbuka supplier yang sama dan nominal (≤ sisa saldo dan ≤ nominal termin); termin mencatat potongan dan nominal yang ditransfer, saldo berkurang (§6.2.1) |
 
 **Status termin:** Draft → Submitted → Approved → **Paid** (tanggal bayar), atau Rejected (bisa diajukan ulang) / Cancelled. Tabel termin di halaman PA menampilkan **Paid** + tanggal (dan potongan saldo supplier bila ada), **Approved / belum dibayar**, Submitted, Rejected, **Cancelled** (sebelumnya termin dibayar hanya tertulis Approved dan termin Cancelled tertulis Draft).
+
+**Termin dan GR:** termin **tidak terikat ke satu GR**. Finance membayar dari berkas fisik (PO, invoice/faktur vendor, GR yang dicetak), jadi halaman termin menampilkan kotak **Kelengkapan Dokumen** yang **hanya informasi** dan tidak pernah menahan pengajuan:
+- **PO approved**: nomor PO (link) + status + tombol **Print PO**.
+- **Invoice vendor**: nomor invoice vendor, ada/belum ada lampiran, tombol **Lihat** lampiran.
+- **Barang diterima (GR)**: qty diterima bersih (setelah retur) / qty PO dan persen; lalu setiap GR PO itu (link, status, DO supplier, qty) dengan tombol **Print GR**; penerimaan pengganti retur menjorok di bawah GR asalnya. Belum ada GR → "Belum ada GR (wajar untuk DP / sebelum barang datang)".
+- Tombol Print hanya muncul bagi yang punya izin lihat/cetak PO atau GR.
+- Kolom lama `erp_payment_advice_details.erp_goods_receipt_id` / `gr_date` tetap ada beserta datanya, tetapi tidak lagi diisi (pembuatan PA, tambah/edit/submit termin) dan tidak ditampilkan. Dropdown "Referensi Dokumen GR" (modal Ajukan Approval), pilihan "GR terkait" (Edit Termin) dan label "Linked Termin" dihapus.
+- Belum ada aturan per TOP (mis. termin tertentu wajib GR) dan belum ada isian faktur pajak; keduanya menunggu kebutuhan Finance.
 
 **Penutupan:** PA **closed/Completed** saat outstanding = 0 dan semua termin aktif sudah dibayar. Saat itu `payment_closed` PO = true dan aturan Completed PO dicek.
 
@@ -990,7 +998,7 @@ Nomor dokumen yang sudah dihapus tidak dipakai ulang.
 ### 13.4 Pengujian
 - Feature test di `tests/Feature` (Budget, Kasbon, MasterData, Payment, PurchaseOrder, RequestForm, dll.).
 - Jalan di database khusus `mangga_test_master` / `mangga_test_tenant`; test menolak jalan di database lain.
-- Perintah: `php artisan test`. Kondisi per 2026-12-18: **533 lolos, 0 dilewati**.
+- Perintah: `php artisan test`. Kondisi per 2026-12-21: **535 lolos, 0 dilewati**.
 
 ### 13.5 Deploy
 Di server (`/Users/mac/apps/mangga`), satu per satu:
@@ -1011,6 +1019,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-21 | 1.42 | **Termin tidak lagi memilih GR.** Dropdown "Referensi Dokumen GR" di modal Ajukan Approval, pilihan "GR terkait" di Edit Termin dan label "Linked Termin" dihapus; termin baru/diajukan tidak lagi otomatis dihubungkan ke GR pertama (kolom lama dibiarkan). Halaman termin mendapat kotak **Kelengkapan Dokumen** (info saja): PO + Print PO, invoice vendor + lampiran, barang diterima qty/% + setiap GR dengan Print GR (pengganti retur menjorok). DP tetap bisa diajukan tanpa GR. |
 | 2026-12-18 | 1.41 | **Pengganti dan barang baru dalam satu kiriman.** Form Create Goods Receipt menerima pengganti retur lagi: qty mengisi pengganti dulu (masuk ke GR asal sebagai penerimaan pengganti), sisanya GR baru; kolom Belum Dikirim dan Pengganti Ditunggu. Tombol Create/New Goods Receipt muncul lagi selama PO belum lengkap. Halaman termin: penerimaan pengganti menjorok di bawah GR asal; Status Fisik PO memakai qty PO dan qty bersih (sebelumnya "Parsial (18/0 unit)" karena kolom qty salah). |
 | 2026-12-18 | 1.40 | **Retur lewat GR asal saja.** Bisa diretur di GR asal = diterima + barang pengganti yang sudah diterima di dalamnya − retur yang ada (sebelumnya pengganti hanya bisa diretur dari halaman penerimaan pengganti). Tombol Retur ke Supplier di penerimaan pengganti dihapus. |
 | 2026-12-18 | 1.39 | Tab Goods Receipts di halaman PO: kolom tombol View dihapus, nomor GR langsung bisa diklik untuk membuka GR. |
