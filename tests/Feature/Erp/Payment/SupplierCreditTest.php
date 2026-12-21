@@ -59,6 +59,8 @@ class SupplierCreditTest extends PurchaseOrderTestCase
         $this->assertSame('Open', $credit->status);
         $open = $po->paymentAdvices()->first()->details()->where('payment_type', 'Pelunasan')->first();
         $this->assertSame('Cancelled', $open->approval_status, 'nothing left to pay');
+        // the PO Payments tab says Cancelled, not Draft
+        $this->get(route('erp.purchase-orders.show', $po))->assertOk()->assertSee('Cancelled</span>', false)->assertSee('Dibatalkan');
 
         // revised again a little higher: the credit shrinks, no second credit
         $this->revise($po->fresh(), 28_000)->assertSessionHasNoErrors();

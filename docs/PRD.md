@@ -6,7 +6,7 @@
 | **Sistem** | Mangga ERP — ERP multi-project untuk procurement, budget project, kasbon, pembayaran supplier, gudang dan HR |
 | **Repo** | `204andreaaa/manggaErp` (branch utama `master`) |
 | **Versi kode** | Laravel 13, PHP 8.2+ (server: PHP 8.4) |
-| **Versi PRD** | 1.42 |
+| **Versi PRD** | 1.43 |
 | **Terakhir diperbarui** | 2026-12-21 |
 | **Status** | Belum production (masih tahap uji internal) |
 
@@ -447,7 +447,7 @@ Merk, model, tipe, warna, kondisi, status pemakaian, region, lokasi dan area men
 | Approve / Reject | Approver yang ditunjuk, role, atau superadmin | Pemilik PA tidak boleh approve sendiri |
 | Tandai dibayar | Yang punya `payment_advice_details.mark_paid` (Finance, Head of Finance, CEO, superadmin; tombol mengikuti izin ini) | Termin harus Approved; **bukti pembayaran (slip transfer, pdf/jpg/png maks 10 MB) wajib**: tombol konfirmasi baru aktif setelah file dipilih dan server menolak tanpa file ("Bukti pembayaran (slip transfer) wajib diupload…"). Pengecualian: potongan Saldo Supplier menutup seluruh nominal termin (tidak ada transfer). Opsional **Potong dari Saldo Supplier**: pilih saldo terbuka supplier yang sama dan nominal (≤ sisa saldo dan ≤ nominal termin); termin mencatat potongan dan nominal yang ditransfer, saldo berkurang (§6.2.1) |
 
-**Status termin:** Draft → Submitted → Approved → **Paid** (tanggal bayar), atau Rejected (bisa diajukan ulang) / Cancelled. Tabel termin di halaman PA menampilkan **Paid** + tanggal (dan potongan saldo supplier bila ada), **Approved / belum dibayar**, Submitted, Rejected, **Cancelled** (sebelumnya termin dibayar hanya tertulis Approved dan termin Cancelled tertulis Draft).
+**Status termin:** Draft → Submitted → Approved → **Paid** (tanggal bayar), atau Rejected (bisa diajukan ulang) / Cancelled. Tabel termin di halaman PA dan di tab Payments halaman PO menampilkan **Paid** + tanggal (dan potongan saldo supplier bila ada), **Approved / belum dibayar**, Submitted, Rejected, **Cancelled** (sebelumnya termin dibayar hanya tertulis Approved dan termin Cancelled tertulis Draft).
 
 **Termin dan GR:** termin **tidak terikat ke satu GR**. Finance membayar dari berkas fisik (PO, invoice/faktur vendor, GR yang dicetak), jadi halaman termin menampilkan kotak **Kelengkapan Dokumen** yang **hanya informasi** dan tidak pernah menahan pengajuan:
 - **PO approved**: nomor PO (link) + status + tombol **Print PO**.
@@ -1019,6 +1019,7 @@ Riwayat versi lengkap ada di `docs/prd-history/`.
 
 | Tanggal | Versi | Perubahan |
 |---|---|---|
+| 2026-12-21 | 1.43 | **Perbaikan tampilan:** tab Payments di halaman PO menampilkan termin Cancelled sebagai **Cancelled** (kolom Date Paid "Dibatalkan"); sebelumnya tertulis Draft dengan nominal 0, misalnya termin Pelunasan yang dibatalkan karena revisi PO membuat lebih bayar. |
 | 2026-12-21 | 1.42 | **Termin tidak lagi memilih GR.** Dropdown "Referensi Dokumen GR" di modal Ajukan Approval, pilihan "GR terkait" di Edit Termin dan label "Linked Termin" dihapus; termin baru/diajukan tidak lagi otomatis dihubungkan ke GR pertama (kolom lama dibiarkan). Halaman termin mendapat kotak **Kelengkapan Dokumen** (info saja): PO + Print PO, invoice vendor + lampiran, barang diterima qty/% + setiap GR dengan Print GR (pengganti retur menjorok). DP tetap bisa diajukan tanpa GR. |
 | 2026-12-18 | 1.41 | **Pengganti dan barang baru dalam satu kiriman.** Form Create Goods Receipt menerima pengganti retur lagi: qty mengisi pengganti dulu (masuk ke GR asal sebagai penerimaan pengganti), sisanya GR baru; kolom Belum Dikirim dan Pengganti Ditunggu. Tombol Create/New Goods Receipt muncul lagi selama PO belum lengkap. Halaman termin: penerimaan pengganti menjorok di bawah GR asal; Status Fisik PO memakai qty PO dan qty bersih (sebelumnya "Parsial (18/0 unit)" karena kolom qty salah). |
 | 2026-12-18 | 1.40 | **Retur lewat GR asal saja.** Bisa diretur di GR asal = diterima + barang pengganti yang sudah diterima di dalamnya − retur yang ada (sebelumnya pengganti hanya bisa diretur dari halaman penerimaan pengganti). Tombol Retur ke Supplier di penerimaan pengganti dihapus. |

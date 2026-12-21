@@ -984,6 +984,8 @@
                         <span class="badge bg-label-warning fw-bold"><i class="bx bx-time me-1"></i>Submitted</span>
                       @elseif($pad->approval_status === 'Rejected')
                         <span class="badge bg-label-danger fw-bold"><i class="bx bx-x-circle me-1"></i>Rejected</span>
+                      @elseif($pad->approval_status === 'Cancelled')
+                        <span class="badge bg-label-dark fw-bold"><i class="bx bx-block me-1"></i>Cancelled</span>
                       @else
                         <span class="badge bg-label-secondary fw-semibold">Draft</span>
                       @endif
@@ -992,6 +994,8 @@
                     <td>
                       @if($pad->date_paid)
                         <span class="text-success fw-semibold">{{ \Carbon\Carbon::parse($pad->date_paid)->format('Y/m/d') }}</span>
+                      @elseif($pad->approval_status === 'Cancelled')
+                        <span class="text-muted small">Dibatalkan</span>
                       @else
                         <span class="text-muted small">Belum Dibayar</span>
                       @endif
